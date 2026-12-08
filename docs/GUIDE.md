@@ -716,6 +716,8 @@ With the lights on:
 
 The lights glow in the night look (and as the realistic look gets dark); by day they don't show.
 
+![The house's Christmas lights on a December evening](screenshots/decorations.jpg)
+
 ## Outside: garden, fences and the roof
 
 ### Garden

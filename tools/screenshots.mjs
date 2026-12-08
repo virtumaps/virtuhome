@@ -14,6 +14,8 @@ const ROOT = new URL("../", import.meta.url).pathname;
 /** An afternoon in May (the sun in the south-west), and a winter's evening. */
 const DAY = "2026-05-14T14:30:00+01:00";
 const NIGHT = "2026-01-15T21:00:00Z";
+/** A December evening: the demo house's Christmas lights are out. */
+const CHRISTMAS = "2026-12-12T18:30:00Z";
 const WIDE = { width: 1440, height: 900 };
 const FIXTURES = join(ROOT, "frontend/test/fixtures");
 
@@ -189,6 +191,21 @@ export const SHOTS = [
       await openEditor(page);
       await button(page, "Hide this list").click();
       await page.locator(".ed").getByText("Linked entities").waitFor();
+    },
+  },
+  {
+    // the demo's lights are in season; a Christmas tree in its front garden, the lights in colours
+    file: "decorations.jpg", ...WIDE, query: "theme=night&quality=medium", time: CHRISTMAS,
+    async steps(page) {
+      await page.evaluate(() => {
+        const p = structuredClone(window.vh.plan);
+        p.floors[0].furniture.push({ id: "tree", type: "christmas_tree", x: -1.2, z: 9.2, rotation: 0, w: 1.1, d: 1.1, h: 2 });
+        p.settings.decorations = { ...p.settings.decorations, colours: true };
+        window.vh.applyPlan(p);
+      });
+      await houseOnly(page);
+      await land(page);
+      await zoom(page, 0.62);
     },
   },
 ];

@@ -2,7 +2,7 @@
 
 The pictures in the user guide and the README, all made from the demo home by
 `npm run screenshots` in `frontend/` ([tools/screenshots.mjs](../../tools/screenshots.mjs)): a
-fixed window size, a fixed clock (an afternoon in May, or a January evening), the demo's pretend
+fixed window size, a fixed clock (an afternoon in May, a January evening, or a December one), the demo's pretend
 states with a fixed seed, and the camera where the view puts it. `npm run screenshots -- night day`
 makes the ones named. See [Screenshots](../DEVELOPMENT.md#screenshots) in DEVELOPMENT.md.
 
@@ -20,4 +20,5 @@ makes the ones named. See [Screenshots](../DEVELOPMENT.md#screenshots) in DEVELO
 | `editor.jpg` | The living room given a herringbone floor and forest green damask wallpaper | Guide: Make it look like home; README |
 | `night.jpg` | The ground floor at night, Ultra | Guide: Sun and weather; README |
 | `live.jpg` | A leak in the kitchen, people in their rooms and the temperature map, Standard | README |
+| `decorations.jpg` | The house on a December evening with its Christmas lights, a tree in the front garden | Guide: Decorations |
 | `check-setup.jpg` | **Check my setup** with a motion sensor renamed in Home Assistant | Guide: Troubleshooting |
