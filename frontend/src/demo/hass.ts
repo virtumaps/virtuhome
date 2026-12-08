@@ -45,6 +45,29 @@ const COVERS: Record<string, [string, HassEntity["attributes"]]> = {
   "cover.living_room_blind": ["open", { device_class: "blind", supported_features: 255, current_position: 30, current_tilt_position: 50 }],
 };
 
+/** When the main bedroom's wardrobe stands open, in seconds into every ten minutes: someone getting dressed now and then. */
+const WARDROBE: [number, number][] = [[40, 52], [205, 214], [430, 446]];
+const temp = { device_class: "temperature", unit_of_measurement: "°C" };
+
+/**
+ * What goes by the clock, not by chance (so pictures of the demo stay the same): the wardrobe, and the
+ * 3D printer (named as the Bambu Lab integration names it), which prints for five hours every six,
+ * warming its bed first, and is done for the last hour.
+ */
+export function onTheClock(t: number): [string, string, HassEntity["attributes"]][] {
+  const s = Math.floor(t / 1000) % 600, m = Math.floor(t / 60_000) % 360;
+  const [status, progress, left, bed, target] = m < 5 ? ["prepare", 0, 300, 24 + m * 7, 60] : m < 305 ? ["running", Math.floor((m - 5) / 3), 305 - m, 60, 60] : ["finish", 100, 0, Math.max(24, 60 - (m - 305)), 0];
+  return [
+    ["binary_sensor.bedroom_wardrobe", WARDROBE.some(([a, b]) => s >= a && s < b) ? "on" : "off", { device_class: "door" }],
+    ["sensor.printer_print_status", String(status), { device_class: "enum" }],
+    ["sensor.printer_print_progress", String(progress), { unit_of_measurement: "%" }],
+    ["sensor.printer_remaining_time", String(left), { device_class: "duration", unit_of_measurement: "min" }],
+    ["sensor.printer_bed_temperature", String(bed), temp],
+    ["sensor.printer_bed_target_temperature", String(target), temp],
+    ["sensor.printer_nozzle_temperature", status === "running" ? "220" : "28", temp],
+  ];
+}
+
 export function demoHass(plan: Plan, onChange: (h: Hass) => void, opts: DemoOptions = {}): DemoHass {
   const place = opts.place ?? { latitude: 51.5072, longitude: -0.1276, time_zone: "Europe/London" };
   const sun = sunPosition(Date.now(), place.latitude, place.longitude);
@@ -57,6 +80,16 @@ export function demoHass(plan: Plan, onChange: (h: Hass) => void, opts: DemoOpti
     states[entity_id] = { entity_id, state, attributes: { friendly_name: pretty(entity_id), ...attributes }, last_changed: now, last_updated: now };
   };
 
+  // the wardrobe and the 3D printer, before the rest (whose states are made up by chance)
+  const devices: NonNullable<Hass["devices"]> = {
+    doorbell: { id: "doorbell", name: "Doorbell" },
+    kitchen_camera: { id: "kitchen_camera", name: "Kitchen camera" },
+    printer: { id: "printer", name: "3D printer", area_id: "utility" },
+  };
+  for (const [id, state, attributes] of onTheClock(Date.now())) {
+    put(id, state, attributes);
+    entities[id] = id.startsWith("sensor.printer") ? { entity_id: id, device_id: "printer", platform: "bambu_lab" } : { entity_id: id, area_id: "bedroom" };
+  }
   for (const floor of plan.floors) {
     for (const o of floor.outdoor ?? []) if (o.area_id) areas[o.area_id] = { area_id: o.area_id, name: o.name, floor_id: floor.ha_floor ?? null };
     for (const room of floor.rooms) {
@@ -153,10 +186,6 @@ export function demoHass(plan: Plan, onChange: (h: Hass) => void, opts: DemoOpti
   put("person.sam", story("person.sam", "not_home"), { friendly_name: "Sam", entity_picture: PICTURES["person.sam"] });
   put("alarm_control_panel.home", story("alarm_control_panel.home", "disarmed"), { friendly_name: "Alarm", code_arm_required: false });
   // the cameras' own sensors, on their devices (a doorbell's ding is an occupancy sensor, as ring-mqtt has it)
-  const devices: NonNullable<Hass["devices"]> = {
-    doorbell: { id: "doorbell", name: "Doorbell" },
-    kitchen_camera: { id: "kitchen_camera", name: "Kitchen camera" },
-  };
   for (const [id, device, dc] of [
     ["binary_sensor.doorbell_motion", "doorbell", "motion"],
     ["binary_sensor.doorbell_ding", "doorbell", "occupancy"],
@@ -366,10 +395,26 @@ export function demoHass(plan: Plan, onChange: (h: Hass) => void, opts: DemoOpti
     timers.add(t);
   };
   if (opts.lively) later(2500, () => liven(states, areas, touched, later, show, moveCover));
+  /** Every second while lively: what goes by the clock. */
+  const clock = (close = false) => {
+    let changed = false;
+    for (const [id, state] of onTheClock(Date.now())) {
+      const to = close && id === "binary_sensor.bedroom_wardrobe" ? "off" : state;
+      if (states[id] && states[id].state !== to) {
+        setCover(id, to);
+        changed = true;
+      }
+    }
+    if (changed) show();
+    if (!close) later(1000 - (Date.now() % 1000), () => clock());
+  };
+  if (opts.lively) clock();
   return Object.assign(hass, {
     stop() {
       for (const t of timers) clearTimeout(t);
       timers.clear();
+      // nothing is left standing open once it stops (the tour stops it)
+      if (opts.lively) clock(true);
     },
     /** `changed`: when it changed (a time in the past changes it without the pulse a new change gets). */
     set(id: string, state: string, attributes: HassEntity["attributes"] = {}, changed?: string) {
@@ -426,7 +471,7 @@ function liven(
       else moveCover(id, states[id].state === "closed" ? 100 : 0);
     },
     () => {
-      for (const id of free(/^sensor\..*_temperature$/)) {
+      for (const id of free(/^sensor\.(?!printer_).*_temperature$/)) {
         set(id, Math.min(23.5, Math.max(17.5, Number(states[id].state) + (Math.random() - 0.5) * 0.8)).toFixed(1));
       }
       const id = pick(free(/^climate\./));

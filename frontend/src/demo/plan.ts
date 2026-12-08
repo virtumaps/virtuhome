@@ -127,10 +127,11 @@ const ground: Floor = {
     // side extension
     f("wc", -1.55, 0.45, 0, 0.4, 0.62, 0.8),
     f("washbasin", -1.4, 1.65, 180, 0.45, 0.35, 0.85),
-    f("printer_3d", -2.75, 3.3, 0, 0.4, 0.42, 0.5),
     f("washer", -1.4, 5.0, 180, 0.6, 0.6, 0.85),
     f("tall_cabinet", -2.3, 5.0, 180, 0.8, 0.45, 1.9),
     f("hot_water_cylinder", -2.68, 4.25, 0, 0.5, 0.5, 1.25, { entity: "water_heater.hot_water" }),
+    // after the cylinder: where their labels meet, the hot water's shows
+    f("printer_3d", -2.8, 3.3, -90, 0.4, 0.42, 0.5, { entity: "sensor.printer_print_status" }),
   ],
   devices: [
     dev("camera.living_room", 6.05, 7.2, { mount: "wall", y: 2.1, rotation: 135 }),
@@ -236,7 +237,7 @@ const first: Floor = {
     f("nightstand", 5.35, 6.95, 180, 0.45, 0.4, 0.5),
     f("lamp_table", 3.25, 6.95, 0, 0.25, 0.25, 0.42, { y: 0.5, entity: "light.bedside_left" }),
     f("lamp_table", 5.35, 6.95, 0, 0.25, 0.25, 0.42, { y: 0.5, entity: "light.bedside_right" }),
-    f("wardrobe", 4.3, 3.4, 0, 2.2, 0.6, 2.1),
+    f("wardrobe", 4.3, 3.4, 0, 2.2, 0.6, 2.1, { entity: "binary_sensor.bedroom_wardrobe" }),
     f("tv_wall", 6.17, 5.4, -90, 1.45, 0.06, 0.84, { y: 1.0 }),
     f("fan_ceiling_light", 4.3, 5.1, 0, 1.2, 1.2, 0.45, { entity: "fan.bedroom_ceiling_fan", light: "light.bedroom_ceiling" }),
     f("ac_wall", 3.2, 0.26, 0, 0.9, 0.24, 0.3, { entity: "climate.bedroom_2_air_conditioner" }),
@@ -259,6 +260,7 @@ const first: Floor = {
 export const DEMO_PLAN: Plan = {
   version: 1,
   name: "Demo house",
-  settings: { wall_exterior: 0.28, wall_interior: 0.12, north: 0, theme: "auto", exterior_finish: "brick" },
+  // Christmas lights and pumpkins come out in their seasons
+  settings: { wall_exterior: 0.28, wall_interior: 0.12, north: 0, theme: "auto", exterior_finish: "brick", decorations: { christmas: "season", halloween: "season" } },
   floors: [ground, first],
 };

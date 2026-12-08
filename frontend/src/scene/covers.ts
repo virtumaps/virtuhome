@@ -1,6 +1,8 @@
 // What moves with its entity besides doors and windows: blinds over windows (venetian blinds with
-// their slats at the blind's tilt), roof window blinds, gates that open (swinging or sliding) and
-// awnings that run out. The viewer loads this only for a plan that has any (build.ts hasMoving).
+// their slats at the blind's tilt), roof window blinds, gates that open (swinging or sliding),
+// awnings that run out, cupboard doors and drawers with their contact sensor, and a 3D printer's
+// print, growing with its progress (it swells and pales once when it is done). The viewer loads
+// this only for a plan that has any (build.ts hasMoving).
 // They are drawn into the floor's mesh of moving parts, again only while one of them moves: a
 // cover that says where it is eases there, one that only says it is opening or closing travels
 // there at an even pace, and with reduced motion each jumps.
@@ -8,8 +10,11 @@ import type { HassEntity } from "../live/hass";
 import type { FenceGate, Furniture, RoofItem } from "../model/plan";
 import { pointInPolygon } from "../model/geom";
 import { addParts, lin, type FloorBuild, type MoverInfo, type WindowInfo } from "./build";
+import { FRONTS } from "./devices";
+import { furnitureType, paintRoles } from "./furniture-lib";
 import { fencePaint, type FencePiece } from "./fences";
 import type { Part } from "./furniture-lib";
+import { AWNING_TYPES } from "./garden";
 import type { Geo, V3 } from "./geo";
 import type { Palette } from "./palette";
 import { itemFrame, type RoofModel } from "./roofs";
@@ -136,7 +141,8 @@ type Mover =
   | { kind: "blind"; key: string; entity: string; open: Channel; tilt: Channel | null; win: WindowInfo }
   | { kind: "roof"; key: string; entity: string; open: Channel; tilt: null; model: RoofModel; it: RoofItem; room: number }
   | { kind: "gate"; key: string; entity: string | null; open: Channel; tilt: null; info: MoverInfo }
-  | { kind: "awning"; key: string; entity: string | null; open: Channel; tilt: null; info: MoverInfo };
+  | { kind: "awning" | "front"; key: string; entity: string | null; open: Channel; tilt: null; info: MoverInfo }
+  | { kind: "print"; key: string; entity: string | null; open: Channel; tilt: null; info: MoverInfo; flash: Channel; done?: boolean };
 
 const channel = (pos: number, speed: number): Channel => ({ pos, at: null, going: 0, speed });
 
@@ -165,7 +171,9 @@ export class Moving {
     for (const info of fb.movers) {
       // a gate takes about 15 s, an awning 10; an awning without a cover is drawn out
       if (info.leaves) list.push({ kind: "gate", key: `g${info.fence!.id}:${info.gate}`, entity: info.entity, open: channel(0, 1 / 15), tilt: null, info });
-      else list.push({ kind: "awning", key: `a${info.furniture!.id}`, entity: info.entity, open: channel(info.entity ? 0 : 1, 1 / 10), tilt: null, info });
+      else if (AWNING_TYPES.has(info.furniture!.type)) list.push({ kind: "awning", key: `a${info.furniture!.id}`, entity: info.entity, open: channel(info.entity ? 0 : 1, 1 / 10), tilt: null, info });
+      else if (FRONTS[info.furniture!.type]) list.push({ kind: "front", key: `f${info.furniture!.id}`, entity: info.entity, open: channel(0, 1), tilt: null, info });
+      else list.push({ kind: "print", key: `p${info.furniture!.id}`, entity: info.entity, open: channel(0, 1), tilt: null, info, flash: channel(0, 1) });
     }
     this.roofs = list.some((m) => m.kind === "roof");
     const before = new Map(prev?.list.map((m) => [m.key, m]) ?? []);
@@ -174,6 +182,7 @@ export class Moving {
       if (old && old.entity === m.entity) {
         m.open = old.open;
         if (m.kind === "blind" && old.kind === "blind") m.tilt = old.tilt;
+        if (m.kind === "print" && old.kind === "print") Object.assign(m, { flash: old.flash, done: old.done });
       } else this.fresh.add(m.key);
     }
   }
@@ -186,11 +195,20 @@ export class Moving {
    * Reads where each should be from its entity's state; true when something has to be drawn again
    * (a movement to make, a blind that took or lost its tilt). New ones start where they are.
    */
-  retarget(state: (id: string) => HassEntity | undefined, calm: boolean): boolean {
+  retarget(state: (id: string) => HassEntity | undefined, calm: boolean, printing?: (f: Furniture) => { at: number; done: boolean } | null): boolean {
     let redraw = false;
     for (const m of this.list) {
       const s = m.entity ? state(m.entity) : undefined;
-      const r = m.entity ? reading(s) : { at: 1, going: 0 };
+      let r = m.entity ? reading(s) : { at: 1, going: 0 };
+      if (m.kind === "print") {
+        // a print grows on the bed while it prints, and stays there done; it swells once when it is done
+        const p = printing?.(m.info.furniture!) ?? null;
+        r = { at: p?.at ?? 0, going: 0 };
+        if (p?.done && m.done === false && !calm) m.flash.pos = 1;
+        m.done = !!p?.done;
+        m.flash.at = 0;
+        if (m.flash.pos) redraw = true;
+      }
       m.open.at = r.at;
       m.open.going = r.going;
       if (m.kind === "blind") {
@@ -213,7 +231,7 @@ export class Moving {
   }
 
   private jump(m: Mover): boolean {
-    const a = advance(m.open, 0, true);
+    const a = advance(m.open, 0, true) || (m.kind === "print" && advance(m.flash, 0, true));
     return (m.tilt ? advance(m.tilt, 0, true) : false) || a;
   }
 
@@ -227,6 +245,7 @@ export class Moving {
     for (const m of this.list) {
       if (!!m.open.going === travel && advance(m.open, dt, calm)) moved = true;
       if (!travel && m.tilt && advance(m.tilt, dt, calm)) moved = true;
+      if (!travel && m.kind === "print" && advance(m.flash, dt * 0.6, calm)) moved = true;
     }
     return moved;
   }
@@ -253,7 +272,8 @@ export class Moving {
       } else {
         const f = m.info.furniture!;
         g.currentItem = glass.currentItem = m.info.item;
-        addParts(g, awningParts(f.w, f.d, f.h, m.open.pos), f, m.info.bottom, true, m.info.room, -1, pal, low, glass);
+        if (m.kind === "awning") addParts(g, awningParts(f.w, f.d, f.h, m.open.pos), f, m.info.bottom, true, m.info.room, -1, pal, low, glass);
+        else if (m.open.pos > 0.002) (m.kind === "front" ? front : growPrint)(g, f, m.open.pos, m.kind === "print" ? m.flash.pos : 0, m.info, pal, low);
       }
     }
     g.currentItem = glass.currentItem = -1;
@@ -309,4 +329,30 @@ function roofBlind(g: Geo, m: RoofModel, it: RoofItem, room: number, open: numbe
   g.useSurface("blind");
   g.quad(P(-w, b0), P(w, b0), P(w, h), P(-w, h), fr.n, col, room);
   g.quad(P(w, b0), P(-w, b0), P(-w, h), P(w, h), back, col, room);
+}
+
+/**
+ * A cupboard's door swung open (0..1 of 100°) about its hinges, or its drawer pulled out, with the
+ * dark inside showing where it was (FRONTS says which door, scene/devices.ts).
+ */
+function front(g: Geo, f: Furniture, open: number, _: number, info: MoverInfo, pal: Palette, low: boolean): void {
+  const [a, b, y0, y1, role, drawer] = FRONTS[f.type];
+  const def = furnitureType(f.type);
+  const paint = paintRoles(def, def.build(f.w, f.d, f.h, f), f);
+  const x0 = (a - 0.5) * f.w, dw = ((b || 1 / Math.max(1, Math.round(f.w / 0.5))) - a) * f.w;
+  const y = y0 * f.h, dh = (y1 - y0) * f.h, z = f.d / 2;
+  const add = (parts: Part[], it: Furniture) => addParts(g, parts, it, info.bottom, true, info.room, -1, pal, low, undefined, paint);
+  add([box(x0 + dw / 2, y, z + 0.003, dw - 0.02, dh, 0.004, "dark")], f);
+  if (drawer) return add([box(x0 + dw / 2, y, z + open * f.d * 0.6 - f.d * 0.4, dw, dh, f.d * 0.8, role)], f);
+  // the door is a piece of its own, turned about its hinges (on the right when the cupboard is mirrored)
+  const th = open * 1.75, m = f.mirror ? -1 : 1, r = (f.rotation * Math.PI) / 180;
+  const lx = m * (x0 + (Math.cos(th) * dw) / 2), lz = z + (Math.sin(th) * dw) / 2;
+  add([box(0, y, 0.01, dw, dh, 0.02, role)], { ...f, mirror: false, rotation: f.rotation + (m * th * 180) / Math.PI, x: f.x + Math.cos(r) * lx - Math.sin(r) * lz, z: f.z + Math.sin(r) * lx + Math.cos(r) * lz });
+}
+
+/** A printer's print on its bed, as tall as it is done (`flash`: it swells and pales as it finishes). */
+function growPrint(g: Geo, f: Furniture, done: number, flash: number, info: MoverInfo, pal: Palette, low: boolean): void {
+  const k = 1 + 0.2 * flash;
+  const color = `#${[0x3d, 0x8f, 0xd6].map((v) => Math.round(v + (255 - v) * flash * 0.7).toString(16).padStart(2, "0")).join("")}`;
+  addParts(g, [box(0, 0.12, 0, f.w * 0.3 * k, (f.h - 0.3) * done, f.d * 0.3 * k, "plastic")], { ...f, color }, info.bottom, false, info.room, -1, pal, low, undefined, new Set(["plastic"]));
 }

@@ -12,7 +12,7 @@ import { isZip } from "../import/zip";
 import type { ImportSummary } from "../import/draft";
 import { labelPoint } from "../model/geom";
 import {
-  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, newId, normalizePlan, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
+  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, newId, normalizePlan, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type DecorationSettings, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
   type Furniture, type Opening, type OutdoorArea, type OutdoorKind, type PartyEnds, type Plan, type Roof, type RoofCovering, type RoofItem, type RoofShape, type Room, type Vec2,
 } from "../model/plan";
 import { bounds } from "../model/geom";
@@ -37,7 +37,7 @@ import { cameraRig } from "../scene/cameras";
 import { FENCE_ORDER, FENCE_STYLES, FENCE_SWATCHES, fenceLength, fenceStyle } from "../scene/fences";
 import { AWNING_TYPES, CANOPY_NAMES, DOOR_NAMES, GARDEN_OPTIONS, gardenChoice, PLANTER_MATERIALS, PLANTING_NAMES, ROOFING_NAMES, type PlanterMaterial, type Planting } from "../scene/garden";
 import { binColours, POST_TYPES, WASTE_NAMES, wasteKind } from "../scene/bins";
-import { AC_TYPES, APPLIANCE_DOMAINS, APPLIANCE_TYPES, FAN_LIGHTS, FAN_TYPES, GANG_DOMAINS, gangsOf, GANG_TYPES, gangWidth, HEAT_TYPES, linkedEntities, MAX_GANGS, WATER_TYPES, WIFI_TYPES } from "../scene/devices";
+import { AC_TYPES, APPLIANCE_DOMAINS, APPLIANCE_TYPES, FAN_LIGHTS, FAN_TYPES, FRONTS, GANG_DOMAINS, gangsOf, GANG_TYPES, gangWidth, HEAT_TYPES, linkedEntities, MAX_GANGS, WATER_TYPES, WIFI_TYPES } from "../scene/devices";
 import { isRaised, outdoorTop } from "../scene/build";
 import { circlePoints, edgeOf, newArea, openEdges, rectSides, resizeRect, roundness, turnOf, type NewAreaKind } from "../scene/areas";
 import {
@@ -76,6 +76,7 @@ const DEVICE_DOMAINS: [Set<string>, string[]][] = [
   [WATER_TYPES, ["water_heater", "sensor", "climate"]],
   [APPLIANCE_TYPES, APPLIANCE_DOMAINS],
   [AWNING_TYPES, ["cover"]],
+  [new Set(Object.keys(FRONTS)), ["binary_sensor"]],
 ];
 
 /** The guide's part about each tab, for its "?". */
@@ -994,6 +995,7 @@ export class Editor {
           : null,
       ]),
       ...this.section(this.roofSection()),
+      ...this.section(this.decorSection()),
       ...this.section(this.skySection()),
       ...this.section([
         h("h4", {}, t("editor.home.floors")),
@@ -1475,6 +1477,26 @@ export class Editor {
       h("div", { class: "ed-row" },
         h("label", {}, t("editor.sky.weather")),
         this.dropdown(weathers, sky.weather ?? "", (v) => editSky("weather", v || null, t("editor.sky.weatherEntity")), t("editor.automaticX", { x: autoWeather ? weathers.find(([id]) => id === autoWeather)?.[1] ?? autoWeather : "none" }))),
+    ];
+  }
+
+  /** Christmas lights and Halloween's pumpkins: off, on or in season; the lights can follow a real light or plug. */
+  private decorSection(): (HTMLElement | false)[] {
+    const d = this.plan.settings.decorations;
+    const edit = (patch: Partial<DecorationSettings>, label: string) =>
+      this.change((p) => (p.settings.decorations = { christmas: "off", halloween: "off", ...p.settings.decorations, ...patch }), false, label);
+    const modes = (k: "christmas" | "halloween", label: string) => h("div", { class: "ed-row" }, h("label", {}, label),
+      h("div", { class: "ed-chips" }, ...(["off", "on", "season"] as const).map((m) => h("button", { class: `ed-chip${(d?.[k] ?? "off") === m ? " on" : ""}`, onclick: () => edit({ [k]: m }, label) }, t(`editor.decor.${m}`)))));
+    const lights = !!d && d.christmas !== "off";
+    return [
+      h("h4", {}, t("editor.decor.title")),
+      h("p", { class: "ed-hint" }, t("editor.decor.hint")),
+      modes("christmas", t("editor.decor.christmas")),
+      modes("halloween", t("editor.decor.halloween")),
+      lights && h("div", { class: "ed-row" }, h("label", {}, t("editor.decor.onWith")),
+        this.dropdown(this.entities((id) => ["light", "switch", "input_boolean"].includes(domainOf(id))), d.entity ?? "", (v) => edit({ entity: v || null }, t("editor.decor.onWith")), t("editor.car.always"))),
+      lights && h("label", { class: "ed-check" }, h("input", { type: "checkbox", checked: !!d.colours, onchange: (e: Event) => edit({ colours: (e.target as HTMLInputElement).checked }, t("editor.decor.colours")) }), ` ${t("editor.decor.colours")}`),
+      lights && h("label", { class: "ed-check" }, h("input", { type: "checkbox", checked: d.twinkle !== false, onchange: (e: Event) => edit({ twinkle: (e.target as HTMLInputElement).checked }, t("editor.decor.twinkle")) }), ` ${t("editor.decor.twinkle")}`),
     ];
   }
 
@@ -2384,6 +2406,7 @@ export class Editor {
       (garden && !POST_TYPES.has(x.type)) || GANG_TYPES.has(x.type) ? null : h("div", { class: "ed-row" }, h("label", {}, EV_TYPES.has(x.type) ? t("editor.charger") : POST_TYPES.has(x.type) ? t("editor.furniture.postSensor") : t("editor.furniture.linkedTo")),
         this.dropdown(linkable, x.entity ?? "", (v) => upd((y) => (y.entity = v || null)), EV_TYPES.has(x.type) ? (chargers.length ? t("editor.furniture.theHousesCharger") : t("editor.furniture.noneFound")) : t("editor.furniture.nothing"))),
       AWNING_TYPES.has(x.type) ? h("p", { class: "ed-hint" }, t("editor.furniture.awningHint")) : null,
+      FRONTS[x.type] || x.type === "printer_3d" ? h("p", { class: "ed-hint" }, t(FRONTS[x.type] ? "editor.furniture.frontHint" : "editor.furniture.printerHint")) : null,
       // a ceiling fan's light, a lamp of its own
       FAN_LIGHTS.has(x.type) ? h("div", { class: "ed-row" }, h("label", {}, t("editor.furniture.light")),
         this.dropdown(this.entities((id) => domainOf(id) === "light"), x.light ?? "", (v) => upd((y) => (y.light = v || null)), t("editor.furniture.nothing"))) : null,

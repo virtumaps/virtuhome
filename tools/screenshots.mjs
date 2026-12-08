@@ -14,6 +14,10 @@ const ROOT = new URL("../", import.meta.url).pathname;
 /** An afternoon in May (the sun in the south-west), and a winter's evening. */
 const DAY = "2026-05-14T14:30:00+01:00";
 const NIGHT = "2026-01-15T21:00:00Z";
+/** A December evening: the demo house's Christmas lights are out. */
+const CHRISTMAS = "2026-12-12T18:30:00Z";
+/** A May afternoon when the demo's 3D printer is a little over half way through its print. */
+const PRINTING = "2026-05-14T16:15:00+01:00";
 const WIDE = { width: 1440, height: 900 };
 const FIXTURES = join(ROOT, "frontend/test/fixtures");
 
@@ -43,6 +47,13 @@ const zoom = (page, f) => page.evaluate((k) => {
   const to = v.controls.target.clone();
   v.flyTo(v.camera.position.clone().sub(to).multiplyScalar(k).add(to), to, false);
 }, f);
+/** The camera at `from`, looking at `at`: [x, height above the floor shown, z]. */
+const look = (page, from, at) => page.evaluate(([a, b]) => {
+  const v = window.vh.viewer;
+  const f = v.floors[v.activeFloor];
+  const y = f.fb.floor.elevation + f.offset;
+  v.flyTo(v.camera.position.clone().set(a[0], a[1] + y, a[2]), v.controls.target.clone().set(b[0], b[1] + y, b[2]), false);
+}, [from, at]);
 /** A house type as a new home starts with it: picked, used, saved, and the editor closed. */
 async function houseType(page, name) {
   await page.locator(".vh-start-choice").filter({ hasText: "Start from a house type" }).click();
@@ -189,6 +200,45 @@ export const SHOTS = [
       await openEditor(page);
       await button(page, "Hide this list").click();
       await page.locator(".ed").getByText("Linked entities").waitFor();
+    },
+  },
+  {
+    // the demo's lights are in season; a Christmas tree in its front garden, the lights in colours
+    file: "decorations.jpg", ...WIDE, query: "theme=night&quality=medium", time: CHRISTMAS,
+    async steps(page) {
+      await page.evaluate(() => {
+        const p = structuredClone(window.vh.plan);
+        p.floors[0].furniture.push({ id: "tree", type: "christmas_tree", x: -1.2, z: 9.2, rotation: 0, w: 1.1, d: 1.1, h: 2 });
+        p.settings.decorations = { ...p.settings.decorations, colours: true };
+        window.vh.applyPlan(p);
+      });
+      await houseOnly(page);
+      await land(page);
+      await zoom(page, 0.62);
+    },
+  },
+  {
+    // the demo's 3D printer in the utility room, a little over half way through its print
+    file: "printer.jpg", ...WIDE, query: "theme=day&floor=0&quality=medium", time: PRINTING,
+    async steps(page) {
+      await houseOnly(page);
+      await look(page, [-1.25, 1.6, 4.1], [-2.7, 0.35, 3.35]);
+    },
+  },
+  {
+    // the main bedroom's wardrobe with its first door open (its sensor said so a while ago), without
+    // the labels of the rooms behind it
+    file: "wardrobe.jpg", ...WIDE, query: "theme=day&floor=1&quality=medium", time: DAY,
+    async steps(page) {
+      await page.evaluate(() => {
+        const h = window.vh.hass, id = "binary_sensor.bedroom_wardrobe";
+        window.vh.hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: "on", last_changed: "2026-05-14T13:00:00Z" } } };
+        const style = document.createElement("style");
+        style.textContent = ".vh-label { display: none !important; }";
+        document.getElementById("view").shadowRoot.append(style);
+      });
+      await houseOnly(page);
+      await look(page, [5.5, 1.8, 7.3], [3.85, 1.0, 3.8]);
     },
   },
 ];

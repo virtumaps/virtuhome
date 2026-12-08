@@ -528,6 +528,8 @@ Edit → **Home** → **Devices** → **Place devices automatically**:
   on its room's outside wall, with its outdoor unit on the ground outside;
 - links a washing machine, dryer or dishwasher you drew to the appliance whose device is named so
   ("Washer dryer" counts as a washing machine), in its room first, rather than adding a pin;
+- puts a 3D printer (Bambu Lab, OctoPrint, PrusaLink or Moonraker) in its area's room: on a **3D
+  printer** you drew there, else a new one against a wall;
 - puts a car charger on the house wall at the driveway, with the car in front of it.
 
 It never moves what is already placed, so run it again after adding devices. It reports what it
@@ -601,6 +603,15 @@ did, and how many devices are in areas without a room in the plan.
   it needs attention, green when the integration says it's done), and a label over it says what it
   does: the programme or phase and the time left (**Eco 50 · 47 min left**), **Paused**, **Waiting
   to start**, **Done** or **Needs attention**. Nothing shows while it's off or idle.
+- **3D printers** (Add furniture and decor → **Utility** → **3D printer**): **Linked to** picks any
+  entity of the printer; the rest of its device is read too, so it works with Bambu Lab, OctoPrint,
+  PrusaLink and Moonraker (Klipper). Linked, the printer is drawn open at the front: the print grows
+  on the bed with its progress, the bed glows orange as it heats, and the label over it shows how
+  far it is and the time left (**62% · 1 h 05 left**), **Paused**, **Done** or **Needs attention**.
+  When a print is done it swells and pales once, and stays on the bed until the printer starts
+  again or goes idle. It moves only when the printer says something new; with reduce motion on it
+  jumps.
+  ![A 3D printer a little over half way through its print, its bed warm](screenshots/printer.jpg)
 - **Robot vacuums and mowers** go at their dock (Smart Setup puts them in a corner of their room, a
   mower on its lawn). Their pin shows what they do: blue while cleaning or mowing (pulsing as it
   starts), red on an error. When something says where the robot is, it moves on the plan while it works and
@@ -683,6 +694,15 @@ Tap a piece of furniture for its **Style** (swap a sofa for a corner sofa, keepi
 **Colour**, **Upholstery**, **Width**, **Depth**, **Height**, **Above floor**, **Turn** and mirror,
 **Duplicate** and **Remove**. Stairs also have a **Balustrade**.
 
+**Doors and drawers that open:** link a **Wardrobe**, **Cupboard**, **Sideboard**, **Chest of
+drawers**, **Kitchen base unit**, **Wall cupboard**, **Tall unit / oven**, **Fridge** or **American
+fridge** to a door or contact sensor (**Linked to**): while the sensor is open, its door swings
+open in 3D, the dark inside showing (a wardrobe's first door, from the left, or the right when it
+is mirrored), or a chest of drawers' top drawer slides out. It moves only when the sensor changes,
+and jumps with reduce motion on.
+
+![A wardrobe with its door open](screenshots/wardrobe.jpg)
+
 Tap a door or window to make it a **Door**, **Window**, **Opening** or **Garage door**, and to set
 its **Style**, **Frame** or **Finish**, colour, **Plain glass** or **Glazing bars**, size (**Width**,
 **Height**, **Sill**, **From corner**), which way it **Opens**, and **Flip hinge**. **Same style on
@@ -692,6 +712,31 @@ The outside walls are in Edit → **Home** → **Outside walls** (brick, render,
 per storey under **Floors**.
 
 ![Editing a room's look](screenshots/editor.jpg)
+
+### Decorations
+
+Edit → **Home** → **Decorations**:
+- **Christmas lights**: lights along the eaves, under the gutters, and wound round every
+  **Christmas tree** in the plan. Put a tree in a room or in the garden with **Add furniture and
+  decor** → **Decor**.
+- **Halloween pumpkins**: three pumpkins outside the front door (the outside door lowest on the
+  plan), with a candle in each at night. **Pumpkin**s from **Decor** light up with them.
+
+Each is **Off**, **On** or **In season**: Christmas from 1 December to 6 January, Halloween from 15
+October to 1 November, by the home's clock (or the **Date** picked in the **Sun and weather** panel:
+**Midwinter** shows the Christmas lights). Out of season the trees and pumpkins are put away; the editor still shows them, to move.
+
+With the lights on:
+- **On with**: a real light or plug, so the 3D lights are on while the real ones are (**Always**
+  without one).
+- **Coloured lights (else warm white)**.
+- **Twinkle**: the lights twinkle softly. Twinkling draws the view many times a second, so it never
+  happens at the **Tablet** graphics level, on a wall tablet or with reduced motion: there the
+  lights are steady and the view draws nothing while nothing changes.
+
+The lights glow in the night look (and as the realistic look gets dark); by day they don't show.
+
+![The house's Christmas lights on a December evening](screenshots/decorations.jpg)
 
 ## Outside: garden, fences and the roof
 

@@ -21,8 +21,27 @@ export const FAN_LIGHTS = new Set(["fan_ceiling_light"]);
 export const AC_TYPES = new Set(["ac_wall", "ac_outdoor"]);
 /** Radiators and underfloor heating: they glow while their thermostat, valve or switch heats. */
 export const HEAT_TYPES = new Set(["radiator", "radiator_column", "towel_rail", "underfloor_heating"]);
-/** Washing machines, dryers and dishwashers: their display glows and a label says what they do (live/appliances.ts). */
-export const APPLIANCE_TYPES = new Set(["washer", "dryer", "dishwasher"]);
+/**
+ * Washing machines, dryers, dishwashers and 3D printers: their display (a printer's bed) glows and a
+ * label says what they do (live/appliances.ts); a printer's print grows on its bed (scene/covers.ts).
+ */
+export const APPLIANCE_TYPES = new Set(["washer", "dryer", "dishwasher", "printer_3d"]);
+/**
+ * Cupboards whose door (or top drawer) opens with a contact sensor (scene/covers.ts): the door's
+ * edges across the front (0..1, hinged on the left; 0 on the right is a wardrobe's first door),
+ * its bottom and top (0..1 of the height), its colour, and whether it is a drawer.
+ */
+export const FRONTS: Record<string, [number, number, number, number, Role, boolean?]> = {
+  wardrobe: [0, 0, 0.02, 0.98, "white"],
+  tall_cabinet: [0, 0.5, 0, 1, "white"],
+  sideboard: [0, 0.5, 0.09, 0.95, "woodDark"],
+  dresser: [0.03, 0.97, 0.81, 0.99, "white", true],
+  kitchen: [0, 1, 0.09, 0.95, "white"],
+  kitchen_wall: [0, 1, 0, 1, "white"],
+  kitchen_tall: [0, 1, 0.63, 1, "white"],
+  fridge: [0, 1, 0.385, 1, "white"],
+  fridge_american: [0, 0.5, 0, 1, "metal"],
+};
 /** What an appliance piece can be linked to (any entity of the appliance: the rest of its device is read too). */
 export const APPLIANCE_DOMAINS = ["sensor", "binary_sensor", "select", "switch"];
 /** Hot water: its temperature shows in a label over it. */

@@ -61,9 +61,11 @@ What the core offers (`frontend/src/ext/api.ts`):
 ## Performance rules (Fire HD 8 class tablets)
 
 - **No frame without a reason.** Rendering is requested by state changes, camera movement and running
-  animations only. Idle = 0 fps. Pulsing markers alone render at 11–20 fps.
+  animations only. Idle = 0 fps. Pulsing markers alone render at 11–20 fps, and so do twinkling
+  Christmas lights (never at the Tablet level, on wall tablets or with reduced motion).
 - **Few draw calls.** Per floor: one opaque mesh (floors, walls, furniture merged), one glass mesh, one
-  small dynamic mesh (door leaves, blinds). Markers and halos are one instanced draw each for the house.
+  small dynamic mesh (door leaves, blinds). Markers and halos are one instanced draw each for the house;
+  the decorations' fairy lights are halos too (`scene/decor.ts`).
 - **Unlit materials.** `MeshBasicMaterial` with vertex colours. Lighting is computed per vertex on the CPU
   when a light, door or theme changes (floors and walls carry a ~0.3 m lighting grid). Light stays in its
   room and spills one bounce through open doors.

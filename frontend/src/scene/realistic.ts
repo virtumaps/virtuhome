@@ -89,6 +89,7 @@ const ROLE_SPECS: Record<string, SurfaceSpec> = {
   straw: { tex: "foliage", scale: 0.3, rough: 0.75, relief: 0.6 },
   plastic: { rough: 0.6 },
   lid: { rough: 0.5 },
+  pumpkin: { rough: 0.5 },
 };
 
 const OTHER_SPECS: Record<string, SurfaceSpec> = {

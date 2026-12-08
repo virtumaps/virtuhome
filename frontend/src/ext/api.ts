@@ -177,7 +177,8 @@ export interface ViewHandle {
   /**
    * What a washing machine, dryer or dishwasher of the plan does now, by the piece's id: its run state
    * (idle, waiting, running, paused, done, error), programme or phase, when it ends (ms) and the entity
-   * that says so. null when it isn't linked or nothing of its device says. Core 0.17 and later.
+   * that says so. null when it isn't linked or nothing of its device says. Core 0.17 and later; after
+   * 0.21 also a 3D printer, with its `progress` (%) and its bed's `heat`.
    */
   appliance?(item: string): ApplianceNow | null;
   /**

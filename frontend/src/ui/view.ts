@@ -1,6 +1,7 @@
 // The live 3D view with its controls, shared by the dashboard card and the sidebar panel.
 import { mdiArrowExpandAll, mdiHomeOutline, mdiHomeRoof, mdiWall, mdiWeatherNight, mdiWeatherSunny, mdiWeatherPartlyCloudy, mdiClose, mdiTune, mdiCheck, mdiThermometer, mdiAlert, mdiLightbulbOutline, mdiLightbulbGroup, mdiLightbulbGroupOff, mdiPencilOutline, mdiShieldHome, mdiShieldOffOutline, mdiShieldAlert, mdiMoleculeCo2, mdiWaterPercent, mdiBlur, mdiScent, mdiPlay, mdiMagnify, mdiViewList, mdiDotsHorizontal } from "@mdi/js";
-import { barChips, normalizePlan, spaces, type Plan, type Floor, type Repair, type Space, type ThemeName } from "../model/plan";
+import { zonedParts } from "./clock";
+import { barChips, decorShown, normalizePlan, spaces, type Plan, type Floor, type Repair, type Space, type ThemeName } from "../model/plan";
 import { canFollow, entityRegistry, followRenames } from "../model/links";
 import { areaOf, domainOf, moreInfo, type Hass } from "../live/hass";
 import { HassLive, heatColour, initials, solarStep, toggleEntity, type Change, type ItemMark, type ItemMarks, type RoomText, type RoomTint } from "../live/live";
@@ -208,6 +209,8 @@ export class VhView {
   private evLabelKey = "";
   /** Cars that are away now (as their "parked" says): left out of the 3D view, never out of the plan. */
   private awayKey = "";
+  /** Which decorations show at the moment shown. */
+  private decorKey = "";
   private barWatch: ResizeObserver | null = null;
   /** An extension replaying the past: the view draws its states, and live ones wait until it ends. */
   private replayed: { hass: Hass; time: number; options: ReplayOptions; drawn: boolean } | null = null;
@@ -1130,12 +1133,34 @@ export class VhView {
     return plan.floors.flatMap((f) => f.furniture.filter((x) => CAR_TYPES.has(x.type) && x.parked && !this.live.carHere(x)).map((x) => x.id));
   }
 
-  /** The plan as the 3D view shows it: without the cars that are away. */
+  /**
+   * The plan as the 3D view shows it: without the cars that are away, and with its decorations as
+   * they are at the moment shown (out of their season, Christmas trees and pumpkins are put away,
+   * except in the editor).
+   */
   private shownPlan(plan: Plan): Plan {
     const away = new Set(this.awayCars(plan));
     this.awayKey = [...away].join(",");
-    if (!away.size) return plan;
-    return { ...plan, floors: plan.floors.map((f) => (f.furniture.some((x) => away.has(x.id)) ? { ...f, furniture: f.furniture.filter((x) => !away.has(x.id)) } : f)) };
+    const d = plan.settings.decorations;
+    let settings = plan.settings;
+    this.decorKey = "";
+    if (d) {
+      const { month, day } = zonedParts(this.shownTime(), this._hass?.config?.time_zone);
+      const christmas = decorShown(d.christmas, "christmas", month, day), halloween = decorShown(d.halloween, "halloween", month, day);
+      this.decorKey = `${christmas},${halloween}`;
+      settings = { ...settings, decorations: { ...d, christmas: christmas ? "on" : "off", halloween: halloween ? "on" : "off" } };
+      if (!this.editor) for (const f of plan.floors) for (const x of f.furniture) {
+        if ((x.type === "christmas_tree" && d.christmas === "season" && !christmas) || (x.type === "pumpkin" && d.halloween === "season" && !halloween)) away.add(x.id);
+      }
+    }
+    if (!away.size) return settings === plan.settings ? plan : { ...plan, settings };
+    return { ...plan, settings, floors: plan.floors.map((f) => (f.furniture.some((x) => away.has(x.id)) ? { ...f, furniture: f.furniture.filter((x) => !away.has(x.id)) } : f)) };
+  }
+
+  /** The moment shown: now, a replay's, or one picked in the sky panel. */
+  private shownTime(): number {
+    const pick = this.skyPick;
+    return pick?.time ?? (this.replayed && !pick ? this.replayed.time : Date.now());
   }
 
   /** A car arrived or left: its floor is drawn again with it or without it (a few times a day). */
@@ -1557,7 +1582,13 @@ export class VhView {
     if (!this.replayed && this._hass) this.followForecast(this._hass);
     const pick = this.skyPick;
     const past = !!this.replayed && !pick;
-    const time = pick?.time ?? (past ? this.replayed!.time : Date.now());
+    const time = this.shownTime();
+    // a decoration's season began or ended (or a day in another season was picked)
+    if (this.plan?.settings.decorations && this.started) {
+      const key = this.decorKey;
+      const shown = this.shownPlan(this.plan);
+      if (this.decorKey !== key) this.viewer.setPlan(shown, true);
+    }
     // a replay's states carry the weather of their moment (its registries and location are the live ones)
     this.skyLive.solar = this.energy.sources.solar;
     const sky: Sky = this.skyLive.sky(h, time, { pick: pick?.weather ?? null, past: past || pick?.time != null, solarKw: this.energy.now?.solar ?? null });
@@ -1917,8 +1948,8 @@ export class VhView {
       },
     });
     this.editor = editor;
-    // every car is shown while editing, here or not
-    if (this.awayKey && this.plan) this.viewer.setPlan(this.shownPlan(this.plan), true);
+    // every car is shown while editing, here or not, and the decorations out of season
+    if ((this.awayKey || this.decorKey) && this.plan) this.viewer.setPlan(this.shownPlan(this.plan), true);
     this.root.classList.add("editing");
     this.root.append(editor.el);
     this.renderChips();

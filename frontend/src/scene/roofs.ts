@@ -803,28 +803,39 @@ function gutters(m: RoofModel, d: RoofDraw): void {
   const g = d.geo;
   g.useSurface("role:blackMetal");
   const col = d.colour(0x2b2c2f, true);
+  for (const e of eaveLines(m)) {
+    const fr = { e1: [e.dir[0], 0, e.dir[1]] as V3, e2: [e.out[0], 0, e.out[1]] as V3, n: [0, 1, 0] as V3, c: e.a };
+    frameBox(g, fr, -0.02, e.len + 0.02, 0.0, 0.12, -0.08, 0, col, -1, true);
+  }
+}
+
+/**
+ * A roof's eaves, where its gutters run: level edges with the roof rising inwards from them, not
+ * against a wall or next door. Each from its start `a` (world, the gutter's top), along `dir` for
+ * `len` metres, `out` pointing away from the roof.
+ */
+export function eaveLines(m: RoofModel): { a: V3; dir: Vec2; out: Vec2; len: number }[] {
   const sides: [keyof Sides, Vec2, Vec2, Vec2][] = [
     ["front", [m.u0, m.v1], [m.u1, m.v1], [0, 1]],
     ["back", [m.u1, m.v0], [m.u0, m.v0], [0, -1]],
     ["left", [m.u0, m.v0], [m.u0, m.v1], [-1, 0]],
     ["right", [m.u1, m.v1], [m.u1, m.v0], [1, 0]],
   ];
-  for (const [side, a, b, out] of sides) {
+  const out: { a: V3; dir: Vec2; out: Vec2; len: number }[] = [];
+  for (const [side, a, b, o] of sides) {
     if (m.abut[side] || (side === "left" && m.party.left) || (side === "right" && m.party.right)) continue;
     // an eave is level along its length, with the roof rising inwards from it
     const p = profile(m, a, b);
     if (!p.length) continue;
     const y = p[0][2];
     if (p.some(([, , y0, y1]) => Math.abs(y0 - y) > 0.01 || Math.abs(y1 - y) > 0.01)) continue;
-    const mid: Vec2 = [(a[0] + b[0]) / 2 - out[0] * 0.3, (a[1] + b[1]) / 2 - out[1] * 0.3];
+    const mid: Vec2 = [(a[0] + b[0]) / 2 - o[0] * 0.3, (a[1] + b[1]) / 2 - o[1] * 0.3];
     if (roofHeight(m, mid[0], mid[1]) <= y + 0.01) continue;
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const [ox, oz] = dirOf(m, out[0], out[1]);
     const [ax, az] = fromRoofFrame(m, a[0], a[1]);
-    const [dx, dz] = dirOf(m, (b[0] - a[0]) / len, (b[1] - a[1]) / len);
-    const fr = { e1: [dx, 0, dz] as V3, e2: [ox, 0, oz] as V3, n: [0, 1, 0] as V3, c: [ax, m.base + y - m.T * 0.35, az] as V3 };
-    frameBox(g, fr, -0.02, len + 0.02, 0.0, 0.12, -0.08, 0, col, -1, true);
+    out.push({ a: [ax, m.base + y - m.T * 0.35, az], dir: dirOf(m, (b[0] - a[0]) / len, (b[1] - a[1]) / len), out: dirOf(m, o[0], o[1]), len });
   }
+  return out;
 }
 
 const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

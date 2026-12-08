@@ -86,3 +86,16 @@ def test_bad_robot_maps_are_refused():
     for robot in ({"spots": [{"robot": [1, 2]}]}, {"spots": [{"robot": [1, 2], "plan": [0, 0]}] * 3}, {"mirror": "yes"}, {"spots": [{"robot": [1, 2, 3], "plan": [0, 0]}]}):
         with pytest.raises(vol.Invalid):
             schema.PLAN({"version": 1, "floors": [{**FLOOR, "devices": [{**ROBOT, "robot": robot}]}]})
+
+
+def test_decorations_are_kept():
+    deco = {"christmas": "season", "halloween": "off", "entity": "switch.tree_lights", "colours": True, "twinkle": False}
+    out = schema.PLAN({"version": 1, "floors": [FLOOR], "settings": {"decorations": deco, "north": 12}})
+    assert out["settings"] == {"decorations": deco, "north": 12}
+    assert schema.PLAN({"version": 1, "floors": [FLOOR], "settings": {"decorations": None}})["settings"]["decorations"] is None
+
+
+def test_bad_decorations_are_refused():
+    for deco in ({"christmas": "always"}, {"halloween": True}, {"entity": 5}, {"twinkle": "yes"}, "on"):
+        with pytest.raises(vol.Invalid):
+            schema.PLAN({"version": 1, "floors": [FLOOR], "settings": {"decorations": deco}})

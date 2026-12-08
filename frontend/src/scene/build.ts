@@ -12,12 +12,13 @@ import { Geo, ROOM_NONE, ROOM_OUTSIDE, type V3 } from "./geo";
 import { WALL_HANG, WALL_TRIM } from "./materials";
 import { buildOpeningFixed, joineryLook, type OpeningInfo } from "./joinery";
 import { cameraPieces, cameraRig, type CameraRig } from "./cameras";
-import { deviceEntities, DEVICE_TYPES, fanBlades, FAN_LIGHTS, FAN_TYPES, gangsOf, GANG_TYPES } from "./devices";
+import { deviceEntities, DEVICE_TYPES, fanBlades, FAN_LIGHTS, FAN_TYPES, FRONTS, gangsOf, GANG_TYPES } from "./devices";
 import { fencePaint, fencePieces, FENCE_STYLES, type FencePiece } from "./fences";
 import { AWNING_TYPES } from "./garden";
 import { edgeOf, insetPolygon, openEdges, railingRuns, stepBlocks, turnOf } from "./areas";
 import { areaColour, areaPaving, BORDER_MATERIALS, BORDER_UNITS, deckKey, deckLook, isPaved, layingAngle, layingFrame, pavingKey, pavingLook, type PavingMaterial } from "./paving";
 import { drawRoof, drawRoofItem, floorRoofs, type RoofDraw, type RoofModel } from "./roofs";
+import { eaveLights, frontPumpkins, treeLights } from "./decor";
 import { inPalette, type Palette } from "./palette";
 
 export const SLAB = 0.18;
@@ -191,6 +192,9 @@ export interface FloorBuild {
   roof: Geo;
   roofGlass: Geo;
   roofs: RoofModel[];
+  /** Decorations' fairy lights (scene/decor.ts): round Christmas trees and in pumpkins, and under the eaves (shown with the roof). */
+  lights: number[];
+  eaveLights: number[];
   /** Glows and items before the roofs' (the roofs are rebuilt on their own). */
   glowsBase: number;
   itemsBase: number;
@@ -393,6 +397,9 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
       const [w, dd, h] = FURNITURE[type].size;
       return { id: `dev_${d.id}`, type, x: d.x, z: d.z, rotation: d.rotation ?? 0, w, d: dd, h, y: d.y ?? undefined, entity: d.entity };
     });
+  const deco = plan.settings.decorations;
+  const xmas = deco?.christmas === "on", halloween = deco?.halloween === "on";
+  const lights: number[] = [];
   for (const item of [...floor.furniture, ...fromDevices]) {
     const fromDevice = item.id.startsWith("dev_");
     opaque.currentItem = glass.currentItem = items.length;
@@ -421,7 +428,11 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     // a raised piece (a wall cupboard, a lamp on the wall) shows its underside; one on the floor does not
     const raised = baseHeight(item, floor.height) > 0.05;
     addParts(opaque, parts, item, bottom, raised, room, glow, pal, opt.low, glass);
+    if (xmas && item.type === "christmas_tree") treeLights(item, bottom, lights);
+    if (halloween && item.type === "pumpkin") lights.push(item.x, bottom + item.h * 0.5, item.z, -1);
     if (FAN_TYPES.has(item.type)) fans.push({ furniture: item, item: items.length - 1, bottom, room });
+    // a cupboard's door opens with its contact sensor, a printer's print grows
+    if (item.entity && (FRONTS[item.type] || item.type === "printer_3d")) movers.push({ item: items.length - 1, entity: item.entity, room, bottom, furniture: item });
     if (AWNING_TYPES.has(item.type)) {
       movers.push({ item: items.length - 1, entity: item.entity ?? null, room, bottom, furniture: item });
       if (item.entity) targets.push({ item: items.length - 1, entities: [item.entity], pos: [item.x, bottom + item.h, item.z], room, ask: true });
@@ -482,11 +493,19 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   }
 
   opaque.currentItem = glass.currentItem = -1;
+  // Halloween's pumpkins by the front door, on the lowest storey with one
+  if (halloween && plan.floors.findIndex((f) => frontPumpkins(f).length) === floorIndex) {
+    for (const p of frontPumpkins(floor)) {
+      const bottom = y0 + groundAt(floor, [p.x, p.z]);
+      addParts(opaque, furnitureType(p.type).build(p.w, p.d, p.h), p, bottom, false, roomAt([p.x, p.z]), -1, pal, opt.low);
+      lights.push(p.x, bottom + p.h * 0.5, p.z, -1);
+    }
+  }
   const all = floor.rooms.flatMap((r) => r.points);
   const fb: FloorBuild = {
     floor, items, index: floorIndex, opaque, glass, layout, rooms, glows, lamps, doors, windows, portals, screens, targets, fans, movers, cameras,
     bounds: all.length ? bounds(all) : { minX: 0, minZ: 0, maxX: 1, maxZ: 1 },
-    roof: new Geo(), roofGlass: new Geo(), roofs: [], glowsBase: glows.length, itemsBase: items.length,
+    roof: new Geo(), roofGlass: new Geo(), roofs: [], lights, eaveLights: [], glowsBase: glows.length, itemsBase: items.length,
   };
   buildRoofs(plan, fb, pal, opt);
   return fb;
@@ -528,6 +547,8 @@ export function buildRoofs(plan: Plan, fb: FloorBuild, pal: Palette, opt: BuildO
   fb.roof = roof;
   fb.roofGlass = roofGlass;
   fb.roofs = models;
+  fb.eaveLights = [];
+  if (plan.settings.decorations?.christmas === "on") eaveLights(models, fb.eaveLights);
 }
 
 // -------------------------------------------------------------------- garden areas
@@ -888,7 +909,7 @@ export function addFanBlades(g: Geo, fan: FanInfo, pal: Palette, low: boolean): 
  */
 export function hasMoving(plan: Plan): boolean {
   return plan.floors.some((f) => [...f.openings, ...(f.roofs ?? []).flatMap((r) => r.items ?? [])].some((x) => x.cover) ||
-    (f.fences ?? []).some((x) => x.gates?.some((g) => g.entity)) || f.furniture.some((x) => AWNING_TYPES.has(x.type)));
+    (f.fences ?? []).some((x) => x.gates?.some((g) => g.entity)) || f.furniture.some((x) => AWNING_TYPES.has(x.type) || (x.entity && (FRONTS[x.type] || x.type === "printer_3d"))));
 }
 
 /** A piece's parts, into the floor's mesh; its glass into the glass mesh when one is given. */

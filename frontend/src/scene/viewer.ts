@@ -19,6 +19,8 @@ import { buildOpeningMoving, joineryLook, restOpen, windowFollowsSensor, type Op
 import { headingDir, type CameraRig } from "./cameras";
 import type { WallSegment } from "../model/walls";
 import { Halos, ICONS, Markers, type HaloSpec, type MarkerSpec } from "./markers";
+import { CANDLE, COLOURS, WARM } from "./decor";
+import { onKiosk } from "../ui/news";
 import { floorUniforms, getCut, glassMaterial, opaqueMaterial, setCut, setTint, WALL_TRIM, type FloorUniforms } from "./materials";
 import { DAY, NIGHT, paletteFor, type Palette } from "./palette";
 import { afterglow, duskColours } from "./dusk";
@@ -77,6 +79,8 @@ export interface LiveSource {
   nowPlaying?(entity: string | null, tv: boolean): NowPlaying | null;
   /** How fast a ceiling fan's blades turn (turns a second; 0 while it is off). */
   fanTurns?(entity: string | null): number;
+  /** A 3D printer's print: how far it is (0..1) and whether it is done; null while it prints nothing. */
+  printing?(f: Furniture): { at: number; done: boolean } | null;
 }
 
 export interface Hit {
@@ -278,6 +282,9 @@ export class Viewer {
   private fxTimer = 0;
   /** The next frame of pulsing markers: one at a time, however many other frames come between. */
   private pulseTimer = 0;
+  private lampHalos: HaloSpec[] = [];
+  /** Fairy lights twinkle: a calm 15 frames a second, as markers pulse. */
+  private twinkling = false;
   private slowWatch = { frames: 0, time: 0, fired: false };
   /** Frames that failed in a row, and whether drawing stopped for good. */
   private fails = 0;
@@ -892,6 +899,7 @@ export class Viewer {
       if (f.paint) f.paint.visible = shown;
       if (f.moving?.roofs && f.moving.roofsShown !== shown) this.rebuildDynamic(f);
     });
+    if (this.floors.some((f) => f.fb.eaveLights.length)) this.setHalos();
     this.sceneChanged = true;
     this.invalidate();
   }
@@ -1359,7 +1367,35 @@ export class Viewer {
       }
     }
     this.lampsOn = on > 0;
-    this.halos.set(this.low ? halos.slice(0, 24) : halos);
+    this.lampHalos = this.low ? halos.slice(0, 24) : halos;
+    this.setHalos();
+  }
+
+  /**
+   * The lamps' halos and the decorations' fairy lights (in the night look, while the light they
+   * follow is on): those under the eaves go with the roof. They twinkle unless that would draw every
+   * frame where it costs most: the Tablet level, a wall tablet, reduced motion.
+   */
+  private setHalos(): void {
+    const out = [...this.lampHalos];
+    const d = this.plan?.settings.decorations;
+    const dark = this.glowDark;
+    const st = d?.entity ? this.live?.stateOf?.(d.entity)?.state : "on";
+    const twinkle = d?.twinkle !== false && !this.low && !onKiosk() && !reducedMotion();
+    if (d && dark > 0 && st === "on") {
+      this.floors.forEach((f, fi) => {
+        if (!f.group.visible) return;
+        for (const list of [f.fb.lights, this.roofShown(fi) ? f.fb.eaveLights : []]) {
+          for (let i = 0; i < list.length; i += 4) {
+            const c = list[i + 3] < 0 ? CANDLE : d.colours ? COLOURS[list[i + 3]] : WARM;
+            const size = c === CANDLE ? 0.45 : 0.15, k = 1.4 * dark;
+            out.push({ pos: [list[i], list[i + 1] + f.offset, list[i + 2]], rgb: [c[0] * k, c[1] * k, c[2] * k], size: twinkle ? -size : size });
+          }
+        }
+      });
+    }
+    this.twinkling = twinkle && out.length > this.lampHalos.length;
+    this.halos.set(out);
     this.invalidate();
   }
 
@@ -1405,7 +1441,7 @@ export class Viewer {
         f.winTarget[i] = windowFollowsSensor(w.opening) ? this.live!.contact(w.opening.entity) ?? 0 : 0;
         if (Math.abs(f.winTarget[i] - f.winPos[i]) > 0.001) moving = true;
       });
-      if (f.moving?.retarget((id) => this.live!.stateOf?.(id), reducedMotion())) moving = true;
+      if (f.moving?.retarget((id) => this.live!.stateOf?.(id), reducedMotion(), (x) => this.live!.printing?.(x) ?? null)) moving = true;
       this.rebuildDynamic(f);
     }
     if (moving) this.invalidate();
@@ -2151,8 +2187,9 @@ export class Viewer {
       this.sceneChanged = true;
     }
     if (moved) again = true;
-    const pulsing = this.markers.pulsing;
-    if (pulsing) this.markers.setTime(now / 1000);
+    const pulsing = this.markers.pulsing || this.twinkling;
+    if (this.markers.pulsing) this.markers.setTime(now / 1000);
+    if (this.twinkling) this.halos.setTime(now / 1000);
     const shown = this.visible && !document.hidden;
     // fans turning, and gates and awnings travelling at their own pace, are drawn fewer times a second
     const fans = shown && this.spinFans(dt);
@@ -2213,7 +2250,7 @@ export class Viewer {
           this.invalidate();
         }, spinning ? (this.low ? 83 : 25) : this.low ? 90 : 50);
       }
-      if (pulsing && now - this.lastPulseCheck > 5000) {
+      if (this.markers.pulsing && now - this.lastPulseCheck > 5000) {
         this.lastPulseCheck = now;
         this.refreshMarkers(); // a pulse ends a minute after its change
       }
