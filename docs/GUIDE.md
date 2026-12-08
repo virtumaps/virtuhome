@@ -528,6 +528,8 @@ Edit → **Home** → **Devices** → **Place devices automatically**:
   on its room's outside wall, with its outdoor unit on the ground outside;
 - links a washing machine, dryer or dishwasher you drew to the appliance whose device is named so
   ("Washer dryer" counts as a washing machine), in its room first, rather than adding a pin;
+- puts a 3D printer (Bambu Lab, OctoPrint, PrusaLink or Moonraker) in its area's room: on a **3D
+  printer** you drew there, else a new one against a wall;
 - puts a car charger on the house wall at the driveway, with the car in front of it.
 
 It never moves what is already placed, so run it again after adding devices. It reports what it
@@ -601,6 +603,14 @@ did, and how many devices are in areas without a room in the plan.
   it needs attention, green when the integration says it's done), and a label over it says what it
   does: the programme or phase and the time left (**Eco 50 · 47 min left**), **Paused**, **Waiting
   to start**, **Done** or **Needs attention**. Nothing shows while it's off or idle.
+- **3D printers** (Add furniture and decor → **Utility** → **3D printer**): **Linked to** picks any
+  entity of the printer; the rest of its device is read too, so it works with Bambu Lab, OctoPrint,
+  PrusaLink and Moonraker (Klipper). Linked, the printer opens up behind its glass: the print grows
+  on the bed with its progress, the bed glows orange as it heats, and the label over it shows how
+  far it is and the time left (**62% · 1 h 05 left**), **Paused**, **Done** or **Needs attention**.
+  When a print is done it swells and pales once, and stays on the bed until the printer starts
+  again or goes idle. It moves only when the printer says something new; with reduce motion on it
+  jumps.
 - **Robot vacuums and mowers** go at their dock (Smart Setup puts them in a corner of their room, a
   mower on its lawn). Their pin shows what they do: blue while cleaning or mowing (pulsing as it
   starts), red on an error. When something says where the robot is, it moves on the plan while it works and
@@ -682,6 +692,13 @@ Tap a room in 3D (or **Show** in **Rooms**):
 Tap a piece of furniture for its **Style** (swap a sofa for a corner sofa, keeping where it stands),
 **Colour**, **Upholstery**, **Width**, **Depth**, **Height**, **Above floor**, **Turn** and mirror,
 **Duplicate** and **Remove**. Stairs also have a **Balustrade**.
+
+**Doors and drawers that open:** link a **Wardrobe**, **Cupboard**, **Sideboard**, **Chest of
+drawers**, **Kitchen base unit**, **Wall cupboard**, **Tall unit / oven**, **Fridge** or **American
+fridge** to a door or contact sensor (**Linked to**): while the sensor is open, its door swings
+open in 3D, the dark inside showing (a wardrobe's first door, from the left, or the right when it
+is mirrored), or a chest of drawers' top drawer slides out. It moves only when the sensor changes,
+and jumps with reduce motion on.
 
 Tap a door or window to make it a **Door**, **Window**, **Opening** or **Garage door**, and to set
 its **Style**, **Frame** or **Finish**, colour, **Plain glass** or **Glazing bars**, size (**Width**,

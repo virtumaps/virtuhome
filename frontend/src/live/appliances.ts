@@ -1,7 +1,8 @@
-// Washing machines, dryers and dishwashers: whether one runs, what it does and when it finishes. A
-// piece is linked to any entity of the appliance; the others of its device are read too, so this works
-// with whatever its integration has: Home Connect, Miele, LG ThinQ, SmartThings, a "running" binary
-// sensor, or a smart plug's power.
+// Washing machines, dryers, dishwashers and 3D printers: whether one runs, what it does and when it
+// finishes. A piece is linked to any entity of the appliance; the others of its device are read too, so
+// this works with whatever its integration has: Home Connect, Miele, LG ThinQ, SmartThings, a "running"
+// binary sensor, or a smart plug's power; for a printer Bambu Lab, OctoPrint, PrusaLink or Moonraker
+// (its progress, state, time left and bed temperature, by the entities' names).
 import { t } from "../i18n";
 import type { Hass, HassEntity } from "./hass";
 import { APPLIANCE_DOMAINS, APPLIANCE_TYPES } from "../scene/devices";
@@ -20,16 +21,20 @@ export interface ApplianceNow {
   ends: number | null;
   /** The entity that says what it does. */
   entity: string;
+  /** How far along it is (%), when its device says. */
+  progress?: number | null;
+  /** A printer's bed: how warm, as a share of the temperature it heats to; null while it isn't heated. */
+  heat?: number | null;
 }
 
 /** Run states as integrations write them, folded to ours. */
 const WORDS: [RunState, RegExp][] = [
-  ["done", /^(finished|finish|end|ended|program_?ended|complete|completed|done|cycle_?finished)$/],
-  ["error", /^(error|failure|fault|action_?required|program_?interrupted|aborting|service)$/],
-  ["paused", /^(pause|paused|rinse_?hold)$/],
-  ["waiting", /^(delayed_?start|waiting_?to_?start|reserved|programmed|scheduled)$/],
-  ["running", /^(run|running|in_?use|washing|wash|main_?wash|pre_?wash|soak|rinse|rinsing|spin|spinning|drying|dry|cooling|detecting|steam|heating|refreshing|cleaning|auto_?cleaning|drain|draining)$/],
-  ["idle", /^(off|power_?off|inactive|ready|idle|initial|standby|on|stop|stopped|none|not_?running)$/],
+  ["done", /^(finished|finish|finishing|end|ended|program_?ended|complete|completed|done|cycle_?finished)$/],
+  ["error", /^(error|failure|failed|fault|action_?required|program_?interrupted|aborting|service|attention|offline_?after_?error)$/],
+  ["paused", /^(pause|paused|pausing|rinse_?hold)$/],
+  ["waiting", /^(delayed_?start|waiting_?to_?start|reserved|programmed|scheduled|prepare|init|slicing|busy|starting\w*)$/],
+  ["running", /^(run|running|printing\w*|resuming|in_?use|washing|wash|main_?wash|pre_?wash|soak|rinse|rinsing|spin|spinning|drying|dry|cooling|detecting|steam|heating|refreshing|cleaning|auto_?cleaning|drain|draining)$/],
+  ["idle", /^(off|power_?off|inactive|ready|idle|initial|standby|operational|on|stop|stopped|cancell?ed|none|not_?running)$/],
 ];
 
 /** Our run state for a state word, or null when it isn't one. */
@@ -39,11 +44,11 @@ export function runWord(state: string): RunState | null {
 }
 
 /** Entity ids that say what a machine does, best first. */
-const STATE_IDS = [/_operation_state$/, /_status$/, /_current_status$/, /_machine_state$/, /_run_state$/, /_job_state$/, /_state$/];
+const STATE_IDS = [/_operation_state$/, /_status$/, /_current_status$/, /_machine_state$/, /_run_state$/, /_job_state$/, /_print_state$/, /_state$/];
 /** Ids of what it runs: a programme, a course, a cycle, or its phase. */
 const PROGRAMME_IDS = /_(active_|selected_)?(program|programme|program_name|course|cycle)$/;
 const PHASE_IDS = /_(program_phase|phase|job_state|washer_job_state|dryer_job_state|run_state_detail)$/;
-const ENDS_IDS = /(remaining|finish|end|completion|done)/;
+const ENDS_IDS = /(remaining|finish|end|completion|done|left|_eta$)/;
 
 /** The appliance's entities: those of the linked entity's device, else the linked one alone. */
 export function applianceEntities(hass: Hass, entity: string | null | undefined): string[] {
@@ -127,7 +132,14 @@ export function applianceNow(hass: Hass, ids: string[], now = Date.now()): Appli
       if (ends !== null) break;
     }
   }
-  return { state, programme, ends, entity };
+  // a printer's progress, and its bed's temperature against what it heats to
+  const num = (re: RegExp) => {
+    const n = Number(states.find((s) => re.test(s.entity_id))?.state);
+    return Number.isFinite(n) ? n : null;
+  };
+  const bed = num(/^sensor\.(?!.*target).*bed_temp(erature)?$/), to = num(/bed.*target|target.*bed/);
+  const progress = num(/^sensor\..*_(progress|percentage)$/);
+  return { state, programme, ends, entity, progress, heat: to !== null && to > 25 && bed !== null ? Math.min(1, bed / to) : null };
 }
 
 /** How well an entity's id says it's the machine's state: Miele's is the device's own name, its phase comes last. */
@@ -160,7 +172,7 @@ export function applianceText(a: ApplianceNow | null, now = Date.now()): string 
   const left = a.ends !== null && a.ends > now ? timeLeft(a.ends - now) : null;
   switch (a.state) {
     case "running": {
-      const what = a.programme ?? t("appliance.running");
+      const what = a.programme ?? (a.progress != null ? `${Math.round(a.progress)}%` : t("appliance.running"));
       return left ? t("appliance.left", { what, left }) : what;
     }
     case "paused":

@@ -10,7 +10,7 @@
 //   * a smart lock goes on its door: the front door for a "front door" lock, else its room's outside
 //     door; a lock placed as a pin goes on the door nearest it
 //   * a ceiling fan (with its light) on the ceiling; an air conditioner high on an outside wall, its
-//     outdoor unit on the ground outside
+//     outdoor unit on the ground outside; a 3D printer against a wall (or on the printer drawn there)
 // It never moves what is already placed, so it can run again after new devices were added.
 import { bounds, centroid, labelPoint, outwardNormal, pointInPolygon, segmentDistance } from "../model/geom";
 import { newId, type Device, type Floor, type Furniture, type Mount, type Opening, type OutdoorArea, type Plan, type PlanSettings, type Room, type Vec2 } from "../model/plan";
@@ -209,6 +209,19 @@ function placeOne(c: Candidate, hass: Hass, floor: Floor, room: Room, spots: Spo
     const [w, d, h] = FURNITURE[type].size;
     f.furniture.push({ id: newId("f"), type, ...at, w, d, h, ...extra });
   };
+  // a 3D printer (by its integration): the room's printer takes it, else one goes against a wall
+  if (c.entities.some((e) => /^(bambu_lab|octoprint|prusalink|moonraker)$/.test(hass.entities?.[e]?.platform ?? ""))) {
+    const entity = applianceNow(hass, c.entities)?.entity ?? id;
+    const printer = floor.furniture.find((x) => x.type === "printer_3d" && !x.entity && pointInPolygon([x.x, x.z], room.points));
+    if (printer) {
+      printer.entity = entity;
+      report.linked.push(`${c.name} → ${t(FURNITURE.printer_3d.label)}`);
+    } else {
+      piece(floor, "printer_3d", onWall(floor, settings, spots.wall(0), FURNITURE.printer_3d.size[1]), { entity });
+      report.placed.push(`${c.name} → ${room.name}`);
+    }
+    return true;
+  }
   // a ceiling fan, with the device's light as its own when it has one
   const fan = c.entities.find((e) => domainOf(e) === "fan");
   if (fan && !outdoor && ceilingFan(hass, c)) {

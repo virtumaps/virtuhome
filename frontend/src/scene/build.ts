@@ -12,7 +12,7 @@ import { Geo, ROOM_NONE, ROOM_OUTSIDE, type V3 } from "./geo";
 import { WALL_HANG, WALL_TRIM } from "./materials";
 import { buildOpeningFixed, joineryLook, type OpeningInfo } from "./joinery";
 import { cameraPieces, cameraRig, type CameraRig } from "./cameras";
-import { deviceEntities, DEVICE_TYPES, fanBlades, FAN_LIGHTS, FAN_TYPES, gangsOf, GANG_TYPES } from "./devices";
+import { deviceEntities, DEVICE_TYPES, fanBlades, FAN_LIGHTS, FAN_TYPES, FRONTS, gangsOf, GANG_TYPES } from "./devices";
 import { fencePaint, fencePieces, FENCE_STYLES, type FencePiece } from "./fences";
 import { AWNING_TYPES } from "./garden";
 import { edgeOf, insetPolygon, openEdges, railingRuns, stepBlocks, turnOf } from "./areas";
@@ -431,6 +431,8 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     if (xmas && item.type === "christmas_tree") treeLights(item, bottom, lights);
     if (halloween && item.type === "pumpkin") lights.push(item.x, bottom + item.h * 0.5, item.z, -1);
     if (FAN_TYPES.has(item.type)) fans.push({ furniture: item, item: items.length - 1, bottom, room });
+    // a cupboard's door opens with its contact sensor, a printer's print grows
+    if (item.entity && (FRONTS[item.type] || item.type === "printer_3d")) movers.push({ item: items.length - 1, entity: item.entity, room, bottom, furniture: item });
     if (AWNING_TYPES.has(item.type)) {
       movers.push({ item: items.length - 1, entity: item.entity ?? null, room, bottom, furniture: item });
       if (item.entity) targets.push({ item: items.length - 1, entities: [item.entity], pos: [item.x, bottom + item.h, item.z], room, ask: true });
@@ -907,7 +909,7 @@ export function addFanBlades(g: Geo, fan: FanInfo, pal: Palette, low: boolean): 
  */
 export function hasMoving(plan: Plan): boolean {
   return plan.floors.some((f) => [...f.openings, ...(f.roofs ?? []).flatMap((r) => r.items ?? [])].some((x) => x.cover) ||
-    (f.fences ?? []).some((x) => x.gates?.some((g) => g.entity)) || f.furniture.some((x) => AWNING_TYPES.has(x.type)));
+    (f.fences ?? []).some((x) => x.gates?.some((g) => g.entity)) || f.furniture.some((x) => AWNING_TYPES.has(x.type) || (x.entity && (FRONTS[x.type] || x.type === "printer_3d"))));
 }
 
 /** A piece's parts, into the floor's mesh; its glass into the glass mesh when one is given. */

@@ -79,6 +79,8 @@ export interface LiveSource {
   nowPlaying?(entity: string | null, tv: boolean): NowPlaying | null;
   /** How fast a ceiling fan's blades turn (turns a second; 0 while it is off). */
   fanTurns?(entity: string | null): number;
+  /** A 3D printer's print: how far it is (0..1) and whether it is done; null while it prints nothing. */
+  printing?(f: Furniture): { at: number; done: boolean } | null;
 }
 
 export interface Hit {
@@ -1439,7 +1441,7 @@ export class Viewer {
         f.winTarget[i] = windowFollowsSensor(w.opening) ? this.live!.contact(w.opening.entity) ?? 0 : 0;
         if (Math.abs(f.winTarget[i] - f.winPos[i]) > 0.001) moving = true;
       });
-      if (f.moving?.retarget((id) => this.live!.stateOf?.(id), reducedMotion())) moving = true;
+      if (f.moving?.retarget((id) => this.live!.stateOf?.(id), reducedMotion(), (x) => this.live!.printing?.(x) ?? null)) moving = true;
       this.rebuildDynamic(f);
     }
     if (moving) this.invalidate();

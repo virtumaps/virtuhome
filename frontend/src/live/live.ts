@@ -395,7 +395,8 @@ export class HassLive implements LiveSource {
         if (APPLIANCE_TYPES.has(f.type) && f.entity) {
           const ids = applianceEntities(hass, f.entity);
           this.applianceIds.set(f.id, ids);
-          for (const id of ids) this.watch(id, "lighting", "readings");
+          // a printer's print grows with the moving parts
+          for (const id of ids) this.watch(id, "lighting", "readings", "openings");
         }
       }
       for (const o of floor.openings) {
@@ -560,7 +561,12 @@ export class HassLive implements LiveSource {
     // conditioner with its mode, a radiator while it heats
     if (g.type && GLOW_TYPES.has(g.type)) return g.entity ? deviceGlow(g.type, this.state(g.entity)) : null;
     // a washing machine's display: blue while it runs, green when done
-    if (g.type && APPLIANCE_TYPES.has(g.type)) return g.item ? applianceGlow(this.applianceOf(g.item)) : null;
+    // a printer's bed glows as it heats
+    if (g.type && APPLIANCE_TYPES.has(g.type)) {
+      const a = g.item ? this.applianceOf(g.item) : null;
+      const k = 0.3 + 0.7 * (a?.heat ?? 0);
+      return a?.heat != null ? [k, 0.28 * k, 0.05 * k] : applianceGlow(a);
+    }
     const s = this.state(g.entity);
     if (!s || isUnavailable(s)) return null;
     // a post box's window glows warm while its sensor says there is post
@@ -988,14 +994,22 @@ export class HassLive implements LiveSource {
     if (!this.hass) return null;
     if (APPLIANCE_TYPES.has(f.type)) {
       const text = applianceText(this.applianceOf(f.id));
-      return text ? { text, icon: "washer" } : null;
+      return text ? { text, icon: f.type === "printer_3d" ? "printer-3d" : "washer" } : null;
     }
     if (!WATER_TYPES.has(f.type)) return null;
     const w = waterTemperature(this.state(f.entity));
     return { text: (w && heatText(w.current, w.target !== null ? degrees(w.target) : null)) || "–", icon: "water" };
   }
 
-  /** What a washing machine, dryer or dishwasher of the plan does now (by the piece's id). */
+  /** A 3D printer's print: as far as its progress, all there when done; null while it prints nothing. */
+  printing(f: Furniture): { at: number; done: boolean } | null {
+    const a = this.applianceOf(f.id);
+    if (!a || a.state === "idle" || a.state === "waiting") return null;
+    const done = a.state === "done";
+    return { at: done ? 1 : Math.min(1, Math.max(0.02, (a.progress ?? 0) / 100)), done };
+  }
+
+  /** What a washing machine, dryer, dishwasher or 3D printer of the plan does now (by the piece's id). */
   applianceOf(item: string): ApplianceNow | null {
     const ids = this.applianceIds.get(item);
     return this.hass && ids ? applianceNow(this.hass, ids) : null;
