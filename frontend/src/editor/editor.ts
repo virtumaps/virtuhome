@@ -12,7 +12,7 @@ import { isZip } from "../import/zip";
 import type { ImportSummary } from "../import/draft";
 import { labelPoint } from "../model/geom";
 import {
-  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, newId, normalizePlan, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
+  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, newId, normalizePlan, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type DecorationSettings, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
   type Furniture, type Opening, type OutdoorArea, type OutdoorKind, type PartyEnds, type Plan, type Roof, type RoofCovering, type RoofItem, type RoofShape, type Room, type Vec2,
 } from "../model/plan";
 import { bounds } from "../model/geom";
@@ -994,6 +994,7 @@ export class Editor {
           : null,
       ]),
       ...this.section(this.roofSection()),
+      ...this.section(this.decorSection()),
       ...this.section(this.skySection()),
       ...this.section([
         h("h4", {}, t("editor.home.floors")),
@@ -1475,6 +1476,26 @@ export class Editor {
       h("div", { class: "ed-row" },
         h("label", {}, t("editor.sky.weather")),
         this.dropdown(weathers, sky.weather ?? "", (v) => editSky("weather", v || null, t("editor.sky.weatherEntity")), t("editor.automaticX", { x: autoWeather ? weathers.find(([id]) => id === autoWeather)?.[1] ?? autoWeather : "none" }))),
+    ];
+  }
+
+  /** Christmas lights and Halloween's pumpkins: off, on or in season; the lights can follow a real light or plug. */
+  private decorSection(): (HTMLElement | false)[] {
+    const d = this.plan.settings.decorations;
+    const edit = (patch: Partial<DecorationSettings>, label: string) =>
+      this.change((p) => (p.settings.decorations = { christmas: "off", halloween: "off", ...p.settings.decorations, ...patch }), false, label);
+    const modes = (k: "christmas" | "halloween", label: string) => h("div", { class: "ed-row" }, h("label", {}, label),
+      h("div", { class: "ed-chips" }, ...(["off", "on", "season"] as const).map((m) => h("button", { class: `ed-chip${(d?.[k] ?? "off") === m ? " on" : ""}`, onclick: () => edit({ [k]: m }, label) }, t(`editor.decor.${m}`)))));
+    const lights = !!d && d.christmas !== "off";
+    return [
+      h("h4", {}, t("editor.decor.title")),
+      h("p", { class: "ed-hint" }, t("editor.decor.hint")),
+      modes("christmas", t("editor.decor.christmas")),
+      modes("halloween", t("editor.decor.halloween")),
+      lights && h("div", { class: "ed-row" }, h("label", {}, t("editor.decor.onWith")),
+        this.dropdown(this.entities((id) => ["light", "switch", "input_boolean"].includes(domainOf(id))), d.entity ?? "", (v) => edit({ entity: v || null }, t("editor.decor.onWith")), t("editor.car.always"))),
+      lights && h("label", { class: "ed-check" }, h("input", { type: "checkbox", checked: !!d.colours, onchange: (e: Event) => edit({ colours: (e.target as HTMLInputElement).checked }, t("editor.decor.colours")) }), ` ${t("editor.decor.colours")}`),
+      lights && h("label", { class: "ed-check" }, h("input", { type: "checkbox", checked: d.twinkle !== false, onchange: (e: Event) => edit({ twinkle: (e.target as HTMLInputElement).checked }, t("editor.decor.twinkle")) }), ` ${t("editor.decor.twinkle")}`),
     ];
   }
 

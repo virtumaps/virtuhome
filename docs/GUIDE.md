@@ -693,6 +693,29 @@ per storey under **Floors**.
 
 ![Editing a room's look](screenshots/editor.jpg)
 
+### Decorations
+
+Edit → **Home** → **Decorations**:
+- **Christmas lights**: lights along the eaves, under the gutters, and wound round every
+  **Christmas tree** in the plan. Put a tree in a room or in the garden with **Add furniture and
+  decor** → **Decor**.
+- **Halloween pumpkins**: three pumpkins outside the front door (the outside door lowest on the
+  plan), with a candle in each at night. **Pumpkin**s from **Decor** light up with them.
+
+Each is **Off**, **On** or **In season**: Christmas from 1 December to 6 January, Halloween from 15
+October to 1 November, by the home's clock (or the **Date** picked in the **Sun and weather** panel:
+**Midwinter** shows the Christmas lights). Out of season the trees and pumpkins are put away; the editor still shows them, to move.
+
+With the lights on:
+- **On with**: a real light or plug, so the 3D lights are on while the real ones are (**Always**
+  without one).
+- **Coloured lights (else warm white)**.
+- **Twinkle**: the lights twinkle softly. Twinkling draws the view many times a second, so it never
+  happens at the **Tablet** graphics level, on a wall tablet or with reduced motion: there the
+  lights are steady and the view draws nothing while nothing changes.
+
+The lights glow in the night look (and as the realistic look gets dark); by day they don't show.
+
 ## Outside: garden, fences and the roof
 
 ### Garden

@@ -457,6 +457,35 @@ export interface PlanSettings {
   setup?: SetupSettings | null;
   /** Values in the top bar (the sidebar's, and cards without their own `chips`), in order. */
   chips?: string[] | null;
+  /** Christmas lights and Halloween pumpkins. */
+  decorations?: DecorationSettings | null;
+}
+
+/** A decoration: never, always, or only in its season. */
+export type DecorMode = "off" | "on" | "season";
+
+export interface DecorationSettings {
+  /** Lights along the eaves and on Christmas trees; their season is 1 December to 6 January. */
+  christmas: DecorMode;
+  /** Pumpkins by the front door; their season is 15 October to 1 November. */
+  halloween: DecorMode;
+  /** A light or plug: the lights are on while it is on (always on without one). */
+  entity?: string | null;
+  /** Coloured lights; else warm white. */
+  colours?: boolean;
+  /** false: the lights stay steady (else they twinkle where the screen can afford it). */
+  twinkle?: boolean;
+}
+
+function normalizeDecorations(d: Partial<DecorationSettings>): DecorationSettings {
+  const mode = (m: unknown): DecorMode => (m === "on" || m === "season" ? m : "off");
+  return { christmas: mode(d.christmas), halloween: mode(d.halloween), entity: typeof d.entity === "string" && d.entity ? d.entity : null, colours: d.colours === true, twinkle: d.twinkle !== false };
+}
+
+/** Whether a decoration shows at a moment (month 0..11 and day of the month, in the home's time zone). */
+export function decorShown(mode: DecorMode | undefined, kind: "christmas" | "halloween", month: number, day: number): boolean {
+  if (mode !== "season") return mode === "on";
+  return kind === "christmas" ? month === 11 || (month === 0 && day <= 6) : (month === 9 && day >= 15) || (month === 10 && day === 1);
 }
 
 /** The most values the top bar shows. */
@@ -561,6 +590,7 @@ export function normalizePlan(raw: unknown, repairs?: Repair[]): Plan {
   if (repairs) findRepairs(p, repairs);
   const settings = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
   if (settings.setup) settings.setup = normalizeSetup(settings.setup);
+  if (settings.decorations) settings.decorations = normalizeDecorations(settings.decorations);
   const floors = (p.floors ?? []).map((f) => ({
     ...f,
     ha_floor: f.ha_floor ?? null,

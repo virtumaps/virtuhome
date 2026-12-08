@@ -263,6 +263,7 @@ export class HassLive implements LiveSource {
     // grid's status the warnings
     for (const id of rainSensors(hass)) this.watch(id, "status");
     this.watch(this.plan.settings.energy?.grid_status, "status");
+    this.watch(this.plan.settings.decorations?.entity, "lighting");
     for (const id of Object.keys(hass.states)) {
       const dom = domainOf(id);
       if (dom === "person" || dom === "alarm_control_panel" || dom === "weather") this.watch(id, "status");

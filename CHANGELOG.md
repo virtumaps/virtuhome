@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### New
+- **Decorations** (Edit → **Home**): **Christmas lights** along the eaves and wound round Christmas
+  trees (a tree goes in a room or the garden from **Decor**), and **Halloween pumpkins** outside the
+  front door with a candle in each. Each is **Off**, **On** or **In season**, so they come out and go
+  away by themselves. The lights can follow a real light or plug, come in warm white or colours, and
+  glow in the night look; they twinkle except at the Tablet level, on wall tablets and with reduced
+  motion, where they stay steady.
+
 ### Changed
 - The online demo's tour has a new host: **Nell**, a little house with big eyes and a recorded human
   voice that turns to what she shows. She speaks 12 of the demo's 14 languages; Turkish and

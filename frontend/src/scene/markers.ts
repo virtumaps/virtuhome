@@ -197,7 +197,7 @@ export interface HaloSpec {
   pos: [number, number, number];
   /** Linear RGB. */
   rgb: [number, number, number];
-  /** Radius in metres. */
+  /** Radius in metres; negative twinkles. */
   size: number;
 }
 
@@ -208,17 +208,20 @@ export class Halos {
 
   constructor() {
     this.mat = new ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
       vertexShader: /* glsl */ `
         attribute vec3 iPos;
-        attribute vec4 iColor; // rgb, size
+        attribute vec4 iColor; // rgb, size (negative: a fairy light that twinkles)
+        uniform float uTime;
         varying vec2 vUv;
         varying vec3 vColor;
         void main() {
           vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
-          mv.xy += position.xy * iColor.w * 2.0;
+          mv.xy += position.xy * abs(iColor.w) * 2.0;
           gl_Position = projectionMatrix * mv;
           vUv = uv;
-          vColor = iColor.rgb;
+          float phase = dot(iPos, vec3(7.1, 3.7, 5.3));
+          vColor = iColor.rgb * (iColor.w < 0.0 ? 0.6 + 0.4 * sin(uTime * (1.5 + fract(phase) * 2.0) + phase) : 1.0);
         }`,
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
@@ -235,6 +238,11 @@ export class Halos {
     this.mesh = new Mesh(quadGeometry(0, { iPos: 3, iColor: 4 }), this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
+  }
+
+  /** Twinkles the fairy lights (seconds). */
+  setTime(t: number): void {
+    this.mat.uniforms.uTime.value = t;
   }
 
   set(halos: HaloSpec[]): void {

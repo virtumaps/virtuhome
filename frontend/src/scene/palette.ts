@@ -79,6 +79,7 @@ const DAY_ROLES: Record<Role, number> = {
   straw: 0xc9b47c,
   plastic: 0x3c4045,
   lid: 0x34383c,
+  pumpkin: 0xd9772b,
 };
 
 export const DAY: Palette = {

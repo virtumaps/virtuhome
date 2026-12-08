@@ -167,6 +167,8 @@ function walk(plan: Plan, visit: (use: Use, set: (to: string | null) => void) =>
     });
     if (chips.includes("")) plan.settings.chips = chips.filter(Boolean);
   }
+  const deco = plan.settings.decorations;
+  if (deco && isEntityId(deco.entity)) visit({ entity: deco.entity, label: t("links.decorations"), area: null, device: false }, (to) => (deco.entity = to));
   const sky = plan.settings.sky;
   if (sky && isEntityId(sky.weather)) visit({ entity: sky.weather, label: t("links.weather"), area: null, device: false }, (to) => (sky.weather = to));
   const people = plan.settings.presence?.people;

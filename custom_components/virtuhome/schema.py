@@ -211,10 +211,24 @@ LINK = vol.Schema({vol.Optional("id"): _REGISTRY_ID, vol.Optional("device_id"): 
 _ENTITY_ID = vol.All(str, vol.Length(max=255), vol.Match(r"^[a-z0-9_]+\.[a-z0-9_]+$"))
 LINKS = vol.All(vol.Schema({_ENTITY_ID: LINK}, extra=vol.PREVENT_EXTRA), vol.Length(max=MAX_ITEMS * 2))
 
+# Christmas lights and Halloween pumpkins: off, on, or only in their season
+_DECOR_MODE = vol.In(["off", "on", "season"])
+DECORATIONS = vol.Schema(
+    {
+        vol.Optional("christmas"): _DECOR_MODE,
+        vol.Optional("halloween"): _DECOR_MODE,
+        vol.Optional("entity"): _ENTITY,
+        vol.Optional("colours"): bool,
+        vol.Optional("twinkle"): bool,
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+SETTINGS = vol.Schema({vol.Optional("decorations"): vol.Any(None, DECORATIONS)}, extra=vol.ALLOW_EXTRA)
+
 PLAN = vol.Schema(
     {
         vol.Required("version"): 1,
-        vol.Optional("settings", default=dict): dict,
+        vol.Optional("settings", default=dict): SETTINGS,
         vol.Required("floors"): vol.All([FLOOR], vol.Length(max=MAX_FLOORS)),
         vol.Optional("links"): LINKS,
     },

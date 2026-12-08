@@ -270,6 +270,7 @@ export const EN = {
   "links.energy.ev_charger": "Energy: car charger",
   "links.energy.ev_level": "Energy: car battery",
   "links.weather": "Weather",
+  "links.decorations": "Christmas lights",
   "links.person": "Person in People",
   "links.tracker": "Room tracker of {person}",
 
@@ -431,6 +432,7 @@ export const EN = {
   "furniture.pet_bed": "Pet bed",
   "furniture.cat_tree": "Cat tree",
   "furniture.christmas_tree": "Christmas tree",
+  "furniture.pumpkin": "Pumpkin",
   "furniture.coat_rack": "Coat rack",
   "furniture.shoe_rack": "Shoe rack",
   "furniture.plant": "Plant",

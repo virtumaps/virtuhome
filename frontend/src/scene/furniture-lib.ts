@@ -23,7 +23,7 @@ export type Role =
   | "shiplap" | "logs" | "corrugated" | "felt" | "shingle" | "epdm" | "sedum" | "corten" | "galvanised" | "sleeper" | "stone"
   | "rattan" | "bloom" | "lavender" | "straw"
   // bins: their body and lid
-  | "plastic" | "lid";
+  | "plastic" | "lid" | "pumpkin";
 
 /** Parts that light up with their entity: a TV screen, a lamp shade. */
 export type Glow = "screen" | "lamp";
@@ -803,6 +803,10 @@ export const FURNITURE: Record<string, FurnitureType> = {
       cyl(0, 0.35 + h * 0.56, 0, w * 0.5, h - 0.35 - h * 0.56, d * 0.5, "leaf", undefined, 10, 0),
       ...[0.15, -0.2, 0.25, -0.1, 0.05].map((s, i) => ball(s * w, 0.5 + i * h * 0.12, ((i % 3) - 1) * d * 0.22, 0.07, 0.07, 0.07, i % 2 ? "red" : "accent", 6)),
     ],
+  },
+  pumpkin: {
+    label: "furniture.pumpkin", category: "decor", family: "pumpkin", size: [0.36, 0.36, 0.29],
+    build: (w, d, h) => [ball(0, 0, 0, w, h * 0.86, d * 0.8, "pumpkin", 10), ball(0, 0, 0, w * 0.8, h * 0.86, d, "pumpkin", 10), cyl(0, h * 0.8, 0, 0.035, h * 0.2, 0.035, "woodDark", undefined, 5)],
   },
   coat_rack: { label: "furniture.coat_rack", category: "decor", family: "coat", size: [0.5, 0.5, 1.8], build: (w, d, h) => [cyl(0, 0, 0, w * 0.7, 0.03, d * 0.7, "dark", undefined, 12), cyl(0, 0.03, 0, 0.04, h - 0.03, 0.04, "woodDark", undefined, 8), ...[0, 1, 2, 3].map((i) => box(Math.cos(i * 1.57) * 0.1, h - 0.15, Math.sin(i * 1.57) * 0.1, 0.05, 0.03, 0.05, "woodDark")), box(0.12, h - 0.75, 0, 0.12, 0.6, 0.35, "fabricDark")] },
   shoe_rack: { label: "furniture.shoe_rack", category: "decor", family: "storage_low", size: [0.8, 0.3, 0.5], build: (w, d, h) => [box(-w / 2 + 0.01, 0, 0, 0.02, h, d, "wood"), box(w / 2 - 0.01, 0, 0, 0.02, h, d, "wood"), ...[0.04, h / 2, h - 0.02].map((y) => box(0, y, 0, w - 0.04, 0.02, d, "wood")), ...[-0.25, 0, 0.25].map((x, i) => box(x * w, 0.06, 0.02, 0.1, 0.09, 0.25, i % 2 ? "dark" : "white"))] },
