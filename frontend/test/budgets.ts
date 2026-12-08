@@ -21,12 +21,14 @@ export const LOADER_BYTES = 4 * 1024;
 // (1,988,808 measured), then from 1,820,000 for the first run's choices over the demo house and floor plan pictures
 // that show several storeys, mostly in the editor's chunk (2,016,513 measured), then from 1,840,000 for house types
 // that come furnished and show in 3D while they are chosen (in the house types' chunk) and the Home tab's folding
-// parts (2,030,345 measured)
-export const APP_BYTES = 1_860_000;
+// parts (2,030,345 measured), then from 1,860,000 for the phone layout (Now, Leaving?, Rooms, More) and links
+// to a room or device, in a chunk of their own loaded on phones and by links (2,067,829 measured)
+export const APP_BYTES = 1_890_000;
 // raised from 1,123,987 for the devices (switches, fans, air conditioners, heating, hot water: 1,245,350 measured),
 // then from 1,160,000 for the air quality maps and robots moving on the plan (1,277,740 measured), then from
 // 1,190,000 for accessibility: names, focus and Escape for sheets and menus, and live regions, which are needed
 // from the first frame (1,309,456 measured with the Tablet glass change; the CSS now ships minified, which won back about 4,500 bytes)
 // then from 1,200,000 (1,318,035 measured) for the phone's tools behind one button, a new home opening with its roofs
-// off, and pins kept off the roof of a shut house (1,319,302 measured)
-export const FIRST_LOAD_BYTES = 1_210_000;
+// off, and pins kept off the roof of a shut house (1,319,302 measured), then from 1,210,000 for what the phone
+// layout needs up front: noticing a phone held upright or a link, and the bar's English words (1,330,346 measured)
+export const FIRST_LOAD_BYTES = 1_220_000;

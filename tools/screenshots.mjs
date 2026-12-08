@@ -188,6 +188,22 @@ export const SHOTS = [
   },
   { file: "night.jpg", ...WIDE, query: "theme=night&floor=0&quality=ultra", time: NIGHT },
   {
+    // a phone held upright: the house with the bar along the bottom, and Now
+    file: "phone.jpg",
+    async make(env) {
+      const one = async (now) => {
+        const view = await open(env, { query: "theme=night&quality=medium", width: 390, height: 780, time: NIGHT });
+        await view.page.locator(".vh-dock").waitFor();
+        if (now) await view.page.locator('.vh-dock [data-act="now"]').click();
+        await settle(view);
+        const png = await capture(view.page);
+        await view.context.close();
+        return png;
+      };
+      return pair(await one(false), await one(true));
+    },
+  },
+  {
     file: "live.jpg", ...WIDE, query: "theme=night&floor=0&quality=medium&leak", time: NIGHT,
     steps: (page) => page.locator('[data-act="heat"]').click(),
   },

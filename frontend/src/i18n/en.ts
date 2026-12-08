@@ -161,6 +161,27 @@ export const EN = {
   "alarm.sentArm": "Arming {name}",
   "alarm.sentDisarm": "Disarming {name}",
   "alarm.failed": "It didn't work: {error}",
+  // ---------------------------------------------------------------- the phone layout
+  "phone.now": "Now",
+  "phone.rooms": "Rooms",
+  "phone.more": "More",
+  "phone.leaving": "Leaving?",
+  "phone.leavingSub": "Before you go out. Each button asks first.",
+  "phone.allSet": "All set: nothing open, on or unlocked.",
+  "phone.quiet": "All quiet.",
+  "phone.look": { one: "{n} thing to look at", other: "{n} things to look at" },
+  "phone.lightsOn": { one: "{n} light on", other: "{n} lights on" },
+  "phone.elsewhere": "Other lights",
+  "phone.fix.off": "Turn off",
+  "phone.fix.pause": "Pause",
+  "phone.fix.lock": "Lock",
+  "phone.fix.close": "Close",
+  "phone.ask.lights": { one: "Turn off the light in {room}?", other: "Turn off {n} lights in {room}?" },
+  "phone.ask.someLights": { one: "Turn off {n} light?", other: "Turn off {n} lights?" },
+  "phone.ask.off": "Turn off {name}?",
+  "phone.ask.pause": "Pause {name}?",
+  "phone.ask.lock": "Lock {name}?",
+  "phone.ask.close": "Close {name}?",
 
   // ---------------------------------------------------------------- graphics levels
   "tier.low": "Tablet",
@@ -697,6 +718,10 @@ export const EN = {
   "card.energy": "Show solar, battery and grid",
   "card.roof": "Show the roofs (each device can change it)",
   "card.chips": "Values in the top bar (none picked: the home's own)",
+  "card.phone": "Phone layout: a bar along the bottom",
+  "card.phone.auto": "On phones held upright",
+  "card.phone.on": "Always",
+  "card.phone.off": "Never",
 
   // ---------------------------------------------------------------- first run
   "start.title": "Let's get your home in",

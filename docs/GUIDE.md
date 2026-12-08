@@ -130,8 +130,10 @@ The same view is in the sidebar and in every VirtuHome card.
 | **Temperature map** | Colours the rooms by their temperature: blue is cold, red is warm. With air quality sensors it is **Maps**, and each tap shows the next map (see **Maps** below) |
 | **Graphics** | Picks the graphics on this device (below) |
 
-On a phone the buttons keep behind one, **More buttons**, at the bottom of the row, so the house has
-the screen; **Search** stays out. Tap it for the others, and again (**Fewer buttons**) to put them away.
+On a phone held upright the buttons are in **More**, on the bar along the bottom (see
+[On a phone](#on-a-phone)). In a card with `phone: false` they keep behind one, **More buttons**, at
+the bottom of the row, so the house has the screen; **Search** stays out. Tap it for the others, and
+again (**Fewer buttons**) to put them away.
 
 **Search**
 - **Search** opens a box at the top: type a name such as "lamp", "kitchen" or "front door". It
@@ -242,6 +244,70 @@ whole-house view. Tap one for its dialog.
 A level picked here is for this device only, and wins over the card's `quality`.
 
 ![Realistic look by day](screenshots/day.jpg)
+
+### On a phone
+
+On a phone held upright, a bar along the bottom keeps everything in reach of your thumb. Turn the
+phone sideways for the layout above. A card can have the bar always or never (`phone`, see
+[The card and its options](#the-card-and-its-options)).
+
+| Button | What it does |
+|---|---|
+| **Now** | What is going on, the most important first: alerts, doors and windows open, the lights on in each room, who is home and in which room, what is playing, washing machines and other appliances at work, and the alarm. Tap a line to go to its room (the alarm opens its sheet). A red number on **Now** counts the alerts and the doors and windows open; **All quiet** means there are none |
+| **Rooms** | The whole house, each floor, and its rooms and garden areas with what their labels say. Tap one to go there |
+| **Search** | Finds a room, device or scene, as on a bigger screen |
+| **More** | The other buttons, each with its name: **List of rooms and devices**, **Walls**, **Roof**, **Day / night**, **Sun and weather**, **Show all**, the maps, **Graphics**, and those extensions add |
+
+![On a phone: the house with the bar along the bottom, and Now](screenshots/phone.jpg)
+
+**Leaving?**, at the top of **Now**, is a check before you go out: alerts, doors and windows open,
+the lights on in each room, TVs and speakers playing, locks unlocked, and an alarm that isn't set.
+A line you can put right from here has a button: **Turn off**, **Pause**, **Lock**, **Close** (a garage
+door or gate) or **Arm away**. Each asks first ("Turn off 3 lights in Living Room?"), with a **Code**
+box when the lock or the alarm wants one, and goes ahead only on **Yes**. Doors and windows you
+shut yourself: tap one to see where it is. **All set** means nothing is open, on or unlocked.
+
+The buttons and lines are big enough for a thumb (at least 44 points high), and work with VoiceOver
+and TalkBack as the rest of the view does.
+
+### Open VirtuHome from a notification
+
+A link can open VirtuHome where something is. Add one of these to the address of the sidebar's
+VirtuHome (`/virtuhome`) or of a dashboard with a VirtuHome card (such as `/lovelace/home`):
+
+| Add | Opens |
+|---|---|
+| `?room=kitchen` | A room, by its area's id or name or the room's name, in any case (`?room=living room` works too). A floor's name opens the floor |
+| `?device=binary_sensor.back_door` | The device's room, and its dialog |
+| `?show=now` | **Now**. Also `?show=leaving` (**Leaving?**), `?show=rooms`, `?show=alarm` and `?show=energy` |
+
+A link only shows something: it never switches anything. A room or device that isn't in your home
+opens the whole house. A notification from the Companion app opens the link when you tap it
+(`url` on an iPhone, `clickAction` on Android):
+
+```yaml
+action: notify.mobile_app_your_phone
+data:
+  title: Back door
+  message: The back door has been open for 10 minutes.
+  data:
+    url: /virtuhome?device=binary_sensor.back_door
+    clickAction: /virtuhome?device=binary_sensor.back_door
+```
+
+### Open VirtuHome from your home screen
+
+The Companion app can put VirtuHome on your phone's home screen, straight to the house or to a link
+from the table above.
+
+- **iPhone and iPad** (iOS 17 or later): add the Home Assistant app's **Open Page** widget and pick
+  **VirtuHome** under its pages. For **Now** or a room, use its **Custom** widget with **Tap
+  behavior** set to **Navigate** and the path `/virtuhome?show=now`. Or, in Apple's Shortcuts app,
+  make a shortcut that opens the URL `homeassistant://navigate/virtuhome?show=now` and add it to the
+  home screen.
+- **Android** (8.0 or later): in the Companion app, **Settings** → **Companion app** → **Manage
+  Shortcuts**, make a shortcut of the **Dashboard** type with the path `/virtuhome` (or
+  `/virtuhome?show=leaving`), and pin it to the home screen.
 
 ### Keyboard and screen readers
 
@@ -973,6 +1039,7 @@ height: 440
 | `roof` | Show the roofs (each device can change it) | `true` / `false` | `true` |
 | `alarm` | Alarm panel in the top bar (and the only one in its sheet) | an `alarm_control_panel` entity, or `none` | the first alarm panel (the sheet shows every one) |
 | `chips` | Values in the top bar | a list of entities (up to 6); `[]` shows none | the home's own (Edit → Home → Top bar) |
+| `phone` | Phone layout: a bar along the bottom | `true` (always), `false` (never); the editor's **On phones held upright** leaves it out | on phones held upright (see [On a phone](#on-a-phone)) |
 | `stats` | (YAML only) | `true` shows the frame rate and graphics level in a corner, for reporting a slow device | `false` |
 
 Extensions add their own sections to the visual editor (below).

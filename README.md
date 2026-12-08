@@ -110,6 +110,7 @@ alarm: alarm_control_panel.home   # optional; default: the first alarm panel, "n
 chips:                 # optional: values in the top bar (default: the home's, Edit → Home → Top bar)
   - sensor.outside_temperature
   - sensor.octopus_current_rate
+phone: true            # optional: the bar along the bottom always (false: never; default: on phones held upright)
 stats: false        # frame rate and graphics level in a corner (YAML only)
 ```
 
