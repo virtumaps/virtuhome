@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 ### New
 - **Decorations** (Edit → **Home**): **Christmas lights** along the eaves and wound round Christmas
