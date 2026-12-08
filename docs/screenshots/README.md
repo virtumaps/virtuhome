@@ -21,4 +21,6 @@ makes the ones named. See [Screenshots](../DEVELOPMENT.md#screenshots) in DEVELO
 | `night.jpg` | The ground floor at night, Ultra | Guide: Sun and weather; README |
 | `live.jpg` | A leak in the kitchen, people in their rooms and the temperature map, Standard | README |
 | `decorations.jpg` | The house on a December evening with its Christmas lights, a tree in the front garden | Guide: Decorations |
+| `printer.jpg` | The demo's 3D printer in the utility room, 60 % through its print, its bed warm | Guide: Place your devices (By hand) |
+| `wardrobe.jpg` | The main bedroom's wardrobe with its first door open, by day | Guide: Make it look like home |
 | `check-setup.jpg` | **Check my setup** with a motion sensor renamed in Home Assistant | Guide: Troubleshooting |

@@ -10,12 +10,14 @@
   glow in the night look; they twinkle except at the Tablet level, on wall tablets and with reduced
   motion, where they stay steady.
 - **3D printers that show their print**: a **3D printer** linked to any entity of a Bambu Lab,
-  OctoPrint, PrusaLink or Moonraker printer opens up behind its glass; the print grows on the bed
+  OctoPrint, PrusaLink or Moonraker printer is drawn open at the front; the print grows on the bed
   with its progress, the bed glows as it heats, and the label says how far it is and the time left
   (**62% · 1 h 05 left**). A finished print swells once. **Place devices automatically** puts
   printers in their area's room.
 - **Cupboards, wardrobes, fridges and chests of drawers that open**: linked to a door sensor, the
   door swings open in 3D (or the top drawer slides out) while the sensor is open.
+- The demo house has both: its 3D printer prints on the clock, and the main bedroom's wardrobe opens
+  now and then.
 
 ### Changed
 - The online demo's tour has a new host: **Nell**, a little house with big eyes and a recorded human

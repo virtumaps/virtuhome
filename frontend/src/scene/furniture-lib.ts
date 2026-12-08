@@ -930,10 +930,10 @@ export const FURNITURE: Record<string, FurnitureType> = {
   laundry_basket: { label: "furniture.laundry_basket", category: "utility", family: "basket", size: [0.4, 0.4, 0.55], paint: ["wood"], build: (w, d, h) => [cyl(0, 0, 0, w, h, d, "wood", undefined, 12, 1.1), ball(0, h - 0.1, 0, w * 0.8, 0.2, d * 0.8, "fabric", 8)] },
   printer_3d: {
     label: "furniture.printer_3d", category: "utility", family: "printer", size: [0.4, 0.4, 0.5],
-    // linked, it opens up behind its glass: the bed glows as it heats and the print grows on it (scene/covers.ts)
+    // linked, it opens at the front (no glass, to see in): the bed glows as it heats and the print grows on it (scene/covers.ts)
     build: (w, d, h, item) => item?.entity
       ? [box(0, 0, 0, w, 0.1, d, "dark"), box(0, h - 0.05, 0, w, 0.05, d, "dark"), box(0, 0.1, 0.01 - d / 2, w, h - 0.15, 0.02, "dark"),
-        ...[-1, 1].map((s) => box((s * (w - 0.02)) / 2, 0.1, 0, 0.02, h - 0.15, d, "dark")), box(0, 0.1, d / 2 - 0.005, w - 0.04, h - 0.15, 0.008, "glass"),
+        ...[-1, 1].map((s) => box((s * (w - 0.02)) / 2, 0.1, 0, 0.02, h - 0.15, d, "dark")),
         box(0, 0.1, 0, w * 0.8, 0.02, d * 0.8, "metal", "screen"), box(0, h - 0.14, 0, 0.07, 0.06, 0.07, "plastic")]
       : [box(0, 0, 0, w, h, d, "dark"), box(0, 0.05, d / 2 - 0.004, w * 0.85, h * 0.8, 0.008, "glass", "screen")],
   },

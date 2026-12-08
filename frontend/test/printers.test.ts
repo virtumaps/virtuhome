@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applianceGlow, applianceNow, applianceText } from "../src/live/appliances";
 import { HassLive } from "../src/live/live";
 import type { Hass, HassEntity } from "../src/live/hass";
@@ -8,6 +8,8 @@ import { buildFloor, hasMoving } from "../src/scene/build";
 import { Moving } from "../src/scene/covers";
 import { FURNITURE } from "../src/scene/furniture-lib";
 import { Geo } from "../src/scene/geo";
+import { demoHass, onTheClock } from "../src/demo/hass";
+import { DEMO_PLAN } from "../src/demo/plan";
 import { DAY } from "../src/scene/palette";
 
 // Cupboards whose door opens with a contact sensor, and 3D printers whose print grows with its
@@ -164,6 +166,15 @@ describe("cupboards that open", () => {
     return g;
   };
 
+  it("open as their sensor opens", () => {
+    const p = plan({});
+    const live = new HassLive(p);
+    const shut = hassOf([state("binary_sensor.wardrobe_door", "off", { device_class: "door" })]);
+    live.update(shut);
+    const changes = live.update({ ...shut, states: { "binary_sensor.wardrobe_door": state("binary_sensor.wardrobe_door", "on", { device_class: "door" }) } });
+    expect([...changes]).toContain("openings");
+  });
+
   it("are drawn as before, with nothing moving until the sensor opens", () => {
     const fb = buildFloor(plan({}), 0, DAY, { low: true });
     const unlinked = buildFloor(plan({ entity: null }), 0, DAY, { low: true });
@@ -198,6 +209,44 @@ describe("cupboards that open", () => {
     for (const type of ["fridge", "kitchen", "kitchen_wall", "fridge_american", "sideboard"]) {
       const [w, d, h] = FURNITURE[type].size;
       expect(opened(plan({ type, w, d, h }), "on").vertexCount, type).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("the demo house's printer and wardrobe", () => {
+  const at = (iso: string) => Object.fromEntries(onTheClock(Date.parse(iso)).map(([id, s]) => [id, s]));
+
+  it("print mid-way through the pictures' afternoon and evening, and the wardrobe is shut on the minute", () => {
+    for (const iso of ["2026-05-14T13:20:00Z", "2026-01-15T20:50:00Z", "2026-12-12T18:20:00Z"]) {
+      const s = at(iso);
+      expect(s["sensor.printer_print_status"], iso).toBe("running");
+      expect(s["binary_sensor.bedroom_wardrobe"], iso).toBe("off");
+    }
+    expect(at("2026-05-14T13:20:00Z")["sensor.printer_print_progress"]).toBe("25");
+    // done for the last hour of six, warming its bed for a new print after
+    expect(at("2026-05-14T11:30:00Z")["sensor.printer_print_status"]).toBe("finish");
+    expect(at("2026-05-14T12:02:00Z")["sensor.printer_print_status"]).toBe("prepare");
+    // the wardrobe stands open for some seconds three times in ten minutes
+    let open = 0;
+    for (let s = 0; s < 600; s++) if (onTheClock(Date.parse("2026-05-14T13:20:00Z") + s * 1000)[0][1] === "on") open++;
+    expect(open).toBe(12 + 9 + 16);
+  });
+
+  it("are linked in the demo house, and read as a printer at work", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-05-14T13:20:00Z") });
+    try {
+      const plan = normalizePlan(structuredClone(DEMO_PLAN));
+      const hass = demoHass(plan, () => undefined, {});
+      const printer = plan.floors[0].furniture.find((f) => f.type === "printer_3d")!;
+      const live = new HassLive(plan);
+      live.update(hass);
+      expect(live.printing(printer)).toEqual({ at: 0.25, done: false });
+      expect(live.glowColor(buildFloor(plan, 0, DAY, { low: true }).glows.find((g) => g.type === "printer_3d")!)![0]).toBeCloseTo(1);
+      expect(hass.states["binary_sensor.bedroom_wardrobe"]).toMatchObject({ state: "off", attributes: { device_class: "door" } });
+      expect(plan.floors[1].furniture.find((f) => f.type === "wardrobe")?.entity).toBe("binary_sensor.bedroom_wardrobe");
+      hass.stop();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

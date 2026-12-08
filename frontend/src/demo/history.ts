@@ -52,6 +52,7 @@ const SCENES: [number, Step[]][] = [
     [-10, "climate.thermostat", "heat", { hvac_action: "heating", current_temperature: 18.4, temperature: 20 }],
     [65, "climate.thermostat", "heat", { hvac_action: "idle", current_temperature: 20.1, temperature: 17 }],
     ...pulse(25, "binary_sensor.bathroom_window", 30),
+    ...pulse(40, "binary_sensor.bedroom_wardrobe", 2),
     [50, "cover.bedroom_curtains", "open", { current_position: 100 }],
   ]],
   // Sam leaves for work

@@ -10,7 +10,7 @@ import { kelvinToRgb, type LampState } from "../scene/lighting";
 import { CAR_TYPES, EV_TYPES } from "../scene/furniture-lib";
 import { holdsPost, POST_TYPES } from "../scene/bins";
 import { AWNING_TYPES } from "../scene/garden";
-import { AC_TYPES, deviceGlow, fanTurns as turnsOf, gangsOf, linkedEntities, GANG_TYPES, GLOW_TYPES, HEAT_TYPES, heats, waterTemperature, WATER_TYPES } from "../scene/devices";
+import { AC_TYPES, deviceGlow, fanTurns as turnsOf, FRONTS, gangsOf, linkedEntities, GANG_TYPES, GLOW_TYPES, HEAT_TYPES, heats, waterTemperature, WATER_TYPES } from "../scene/devices";
 import { iconIndex } from "../scene/markers";
 import type { LiveSource, MarkerLook } from "../scene/viewer";
 import { fixed, type EnergyLive } from "./energy";
@@ -390,7 +390,7 @@ export class HassLive implements LiveSource {
         this.watch(f.light, "lighting");
         if (WATER_TYPES.has(f.type)) this.watch(f.entity, "readings");
         // an awning runs out with its cover
-        if (AWNING_TYPES.has(f.type)) this.watch(f.entity, "openings");
+        if (AWNING_TYPES.has(f.type) || FRONTS[f.type]) this.watch(f.entity, "openings");
         // a washing machine: all of its device's entities (its state, programme, time left, power)
         if (APPLIANCE_TYPES.has(f.type) && f.entity) {
           const ids = applianceEntities(hass, f.entity);
