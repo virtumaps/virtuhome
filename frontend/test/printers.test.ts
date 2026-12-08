@@ -232,6 +232,29 @@ describe("the demo house's printer and wardrobe", () => {
     expect(open).toBe(12 + 9 + 16);
   });
 
+  it("open and print by the clock in the online demo, the wardrobe shut once it stops", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-05-14T13:20:00Z") });
+    try {
+      const hass = demoHass(normalizePlan(structuredClone(DEMO_PLAN)), () => undefined, { lively: true });
+      const now = (id: string) => hass.states[id].state;
+      expect(now("binary_sensor.bedroom_wardrobe")).toBe("off");
+      vi.advanceTimersByTime(45_000);
+      expect(now("binary_sensor.bedroom_wardrobe")).toBe("on");
+      vi.advanceTimersByTime(15_000);
+      expect(now("binary_sensor.bedroom_wardrobe")).toBe("off");
+      expect(now("sensor.printer_print_progress")).toBe("25");
+      vi.advanceTimersByTime(3 * 60_000);
+      expect(now("sensor.printer_print_progress")).toBe("26");
+      expect(now("sensor.printer_bed_temperature")).toBe("60");
+      vi.advanceTimersByTime(195_000);
+      expect(now("binary_sensor.bedroom_wardrobe")).toBe("on");
+      hass.stop();
+      expect(now("binary_sensor.bedroom_wardrobe")).toBe("off");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("are linked in the demo house, and read as a printer at work", () => {
     vi.useFakeTimers({ now: Date.parse("2026-05-14T13:20:00Z") });
     try {
