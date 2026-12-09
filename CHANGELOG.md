@@ -8,7 +8,8 @@
   says what is going on, the most important first: alerts, doors and windows open, the lights on in
   each room, who is home, what is playing, appliances at work and the alarm; each line goes to its
   room, and a red number on **Now** counts what needs a look. Sideways, the layout stays as it was;
-  the card's new `phone` option has the bar always or never.
+  the card's new `phone` option has the bar always or never. Extensions' buttons are in **More**,
+  and their panels sit above the bar once the extensions are updated.
 - **Leaving?** (in **Now**): a check before going out, with a button on each line that puts it
   right, asked first: **Turn off** lights in a room, a TV or a speaker, **Lock** a lock, **Close** a
   garage door or gate, **Arm away** the alarm.

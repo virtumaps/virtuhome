@@ -104,7 +104,13 @@ export interface ReplaySession {
 
 /** One live view (a card or the panel) as an extension sees it. */
 export interface ViewHandle {
-  /** The view's root element inside its shadow DOM: overlays and styles go here. */
+  /**
+   * The view's root element inside its shadow DOM: overlays and styles go here. Since core 0.23 a phone
+   * held upright has a bar along the bottom, and the buttons on the right move into it. A panel at the
+   * foot of the view keeps clear of both with `bottom: var(--vh-clear-bottom, 10px)` and
+   * `right: var(--vh-clear-right, 60px)`: the variables are set only while the bar shows (never during
+   * a replay or in the editor), so the fallbacks are the usual places.
+   */
   readonly root: HTMLElement;
   readonly viewer: Viewer;
   readonly config: Readonly<Record<string, unknown>>;

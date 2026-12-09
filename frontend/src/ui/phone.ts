@@ -362,13 +362,17 @@ export const PHONE_CSS = /* css */ `
 .vh-dock [aria-expanded="true"] { background: var(--vh-chip-on); color: var(--vh-accent); }
 .vh-dock i { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
   border-radius: 9px; background: #d13438; color: #fff; font: 600 11px/18px system-ui, sans-serif; font-style: normal; }
-.vh-root.phone:not(.editing) { --vh-above: calc(max(8px, env(safe-area-inset-bottom)) + 68px); }
-.vh-root.phone:not(.editing) .vh-tools { display: none; }
-.vh-root.phone:not(.editing) .vh-sheet { right: 10px; bottom: var(--vh-above); max-height: calc(100% - var(--vh-above) - 70px); }
-.vh-root.phone:not(.editing) .vh-toast, .vh-root.phone:not(.editing) .vh-updated { bottom: calc(var(--vh-above) + 8px); }
-.vh-root.phone:not(.editing) .vh-legend, .vh-root.phone:not(.editing) .vh-sky { bottom: var(--vh-above); right: 10px; }
-.vh-root.phone:not(.editing) .vh-menu { right: 10px; bottom: var(--vh-above); }
-.vh-root.phone:not(.editing) .vh-hint.bottom { bottom: calc(var(--vh-above) + 6px); }
+/* while the bar shows (not in the editor or a replay), what sat on the right is in More, and what sat at
+   the bottom sits above the bar. Extensions' panels at the bottom use the two variables (see ext/api.ts). */
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) { --vh-clear-bottom: calc(max(8px, env(safe-area-inset-bottom)) + 68px); --vh-clear-right: 10px; }
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-tools { display: none; }
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-sheet { right: 10px; bottom: var(--vh-clear-bottom); max-height: calc(100% - var(--vh-clear-bottom) - 70px); }
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-toast, .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-updated { bottom: calc(var(--vh-clear-bottom) + 8px); }
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-legend, .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-sky { bottom: var(--vh-clear-bottom); right: 10px; }
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-menu { right: 10px; bottom: var(--vh-clear-bottom); }
+/* what the bar opens goes over extensions' panels (z-index 5), which can't be closed from their buttons now */
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-sheet, .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-menu, .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-sky { z-index: 6; }
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-hint.bottom { bottom: calc(var(--vh-clear-bottom) + 6px); }
 .vh-sheet .vh-chip svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 .vh-root.phone .vh-sheet .vh-row, .vh-root.phone .vh-sheet .vh-chip { min-height: 44px; }
 .vh-root.phone .vh-sheet .vh-close { width: 44px !important; height: 44px !important; }
@@ -432,7 +436,7 @@ export class PhoneView {
   }
 
   private updateDock(): void {
-    this.dock.querySelectorAll<HTMLElement>("[aria-expanded]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.act === this.shown)));
+    this.dock.querySelectorAll<HTMLElement>("[aria-expanded]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.act === (this.shown === "leaving" ? "now" : this.shown))));
   }
 
   /** The number on Now: the things that need a look (alerts, doors and windows open). */

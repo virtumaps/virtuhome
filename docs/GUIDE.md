@@ -258,7 +258,7 @@ phone sideways for the layout above. A card can have the bar always or never (`p
 | **Search** | Finds a room, device or scene, as on a bigger screen |
 | **More** | The other buttons, each with its name: **List of rooms and devices**, **Walls**, **Roof**, **Day / night**, **Sun and weather**, **Show all**, the maps, **Graphics**, and those extensions add |
 
-![On a phone: the house with the bar along the bottom, and Now](screenshots/phone.jpg)
+![On a phone: the house with the bar along the bottom, Now, and Leaving? asking first](screenshots/phone.jpg)
 
 **Leaving?**, at the top of **Now**, is a check before you go out: alerts, doors and windows open,
 the lights on in each room, TVs and speakers playing, locks unlocked, and an alarm that isn't set.
@@ -269,6 +269,10 @@ shut yourself: tap one to see where it is. **All set** means nothing is open, on
 
 The buttons and lines are big enough for a thumb (at least 44 points high), and work with VoiceOver
 and TalkBack as the rest of the view does.
+
+[Extensions](#extensions-and-virtuhome-pro) put their buttons in **More** too (**Bin days**, **Damp
+and mould**, **Device health**, **Reminders**…), and their panels sit above the bar. While Security
+plays back the past, the bar steps aside and the buttons are on the right as on a bigger screen.
 
 ### Open VirtuHome from a notification
 
