@@ -12,7 +12,7 @@ import { isZip } from "../import/zip";
 import type { ImportSummary } from "../import/draft";
 import { labelPoint } from "../model/geom";
 import {
-  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, newId, normalizePlan, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type DecorationSettings, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
+  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, MAX_LEVEL, newId, roomLevel, normalizePlan, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type DecorationSettings, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
   type Furniture, type Opening, type OutdoorArea, type OutdoorKind, type PartyEnds, type Plan, type Roof, type RoofCovering, type RoofItem, type RoofShape, type Room, type Vec2,
 } from "../model/plan";
 import { bounds } from "../model/geom";
@@ -39,6 +39,7 @@ import { AWNING_TYPES, CANOPY_NAMES, DOOR_NAMES, GARDEN_OPTIONS, gardenChoice, P
 import { binColours, POST_TYPES, WASTE_NAMES, wasteKind } from "../scene/bins";
 import { AC_TYPES, APPLIANCE_DOMAINS, APPLIANCE_TYPES, FAN_LIGHTS, FAN_TYPES, FRONTS, GANG_DOMAINS, gangsOf, GANG_TYPES, gangWidth, HEAT_TYPES, linkedEntities, MAX_GANGS, WATER_TYPES, WIFI_TYPES } from "../scene/devices";
 import { isRaised, outdoorTop } from "../scene/build";
+import { levelAt, levelOf, RISE } from "../model/levels";
 import { circlePoints, edgeOf, newArea, openEdges, rectSides, resizeRect, roundness, turnOf, type NewAreaKind } from "../scene/areas";
 import {
   areaPaving, BORDER_MATERIALS, DECK_BOARDS, DECK_ORDER, deckLook, isPaved, JOINT_SWATCHES, PATTERN_NAMES, PAVING, PAVING_ORDER, RAISED_WALLS,
@@ -61,7 +62,7 @@ import { EDITOR_CSS } from "./styles";
 import { HouseTypes } from "./house-types";
 import { Collider, settle } from "./collide";
 import { imageUrl, uploadImage } from "./background";
-import { anOpening, openingName, Plan2D, PLAN2D_CSS } from "./plan2d";
+import { anOpening, levelCm, levelName, openingName, Plan2D, PLAN2D_CSS } from "./plan2d";
 import { fetchBuildings, northFits, pickBuilding, type Footprint, type NorthFit } from "./north";
 import { compassName } from "../live/sun";
 import { location as homeLocation } from "../live/sky";
@@ -657,7 +658,7 @@ export class Editor {
       const f = this.plan.floors[s.floor];
       const space = s.kind === "room" ? f?.rooms.find((r) => r.id === s.id) : f?.outdoor?.find((o) => o.id === s.id);
       if (space) {
-        const y = f.elevation + (s.kind === "outdoor" ? outdoorTop(f, f.outdoor!.indexOf(space as OutdoorArea)) : 0) + 0.06;
+        const y = f.elevation + (s.kind === "outdoor" ? outdoorTop(f, f.outdoor!.indexOf(space as OutdoorArea)) : levelOf(space as Room)) + 0.06;
         const corners: MarkerSpec[] = space.points.map((p, i) => ({
           key: `__corner${i}`, pos: [p[0], y, p[1]], icon: iconIndex("dot"), color: 0x2f7cf6,
           size: 20, pulse: 0, alpha: 0.95, item: { kind: "corner", id: `${space.id}:${i}` },
@@ -694,7 +695,8 @@ export class Editor {
       const f = this.plan.floors[s.floor];
       const thing = s.kind === "device" ? f?.devices.find((d) => d.id === s.id) : f?.furniture.find((x) => x.id === s.id);
       if (thing) {
-        const y = (f.elevation ?? 0) + 0.05;
+        // on the floor it stands on (a room's, stepped up or down)
+        const y = (f.elevation ?? 0) + levelAt(f, [thing.x, thing.z]) + 0.05;
         // a handle: grabbing it drags the selected piece, whatever stands in front of it
         viewer.overlayMarkers = [{ key: "__sel", pos: [thing.x, y, thing.z], icon: iconIndex("dot"), color: 0x2f7cf6, size: 18, pulse: 0.6, alpha: 0.9, item: { kind: s.kind, id: s.id } }];
       }
@@ -704,7 +706,9 @@ export class Editor {
       const o = f?.openings.find((x) => x.id === s.id);
       const at = o ? openingPoint(f, o) : null;
       if (o && at) {
-        const y = f.elevation + (o.kind === "window" ? o.sill + o.height / 2 : 0.05);
+        // where it was built: a window over its room's floor, a door on the floor it stands on
+        const po = layoutWalls(f, this.plan.settings).walls.flatMap((w) => w.openings).find((x) => x.opening.id === o.id);
+        const y = f.elevation + (po ? (o.kind === "window" ? (po.bottom + po.top) / 2 : po.bottom + 0.05) : o.kind === "window" ? o.sill + o.height / 2 : 0.05);
         viewer.overlayMarkers = [{ key: "__sel", pos: [at[0], y, at[1]], icon: iconIndex("dot"), color: 0x2f7cf6, size: 18, pulse: 0.6, alpha: 0.9, item: { kind: "opening", id: o.id } }];
       }
     }
@@ -1000,7 +1004,9 @@ export class Editor {
       ...this.section([
         h("h4", {}, t("editor.home.floors")),
         ...this.plan.floors.map((f, i) => this.floorRow(f, i)),
-        h("div", { class: "ed-row" }, h("button", { class: "ed-btn ghost small", onclick: () => this.addFloor() }, t("editor.home.addAFloor"))),
+        h("div", { class: "ed-row" },
+          h("button", { class: "ed-btn ghost small", onclick: () => this.addFloor() }, t("editor.home.addAFloor")),
+          h("button", { class: "ed-btn ghost small", title: t("editor.home.aHalfStoreyStarts"), onclick: () => this.addFloor(true) }, t("editor.home.addAHalfStorey"))),
         h("p", { class: "ed-hint" }, t("editor.home.aNewFloorGoes", { x: this.plan.floors.some((f) => (f.roofs ?? []).length) ? ` ${t("editor.home.thenTapTheRoof")}` : "" })),
       ]),
       ...this.section(this.energySection()),
@@ -1843,6 +1849,7 @@ export class Editor {
       ),
       h("div", { class: "ed-sub" }, t("editor.floor")),
       this.finishChips(FLOOR_FINISHES, room.floor ?? "wood", (k) => updRoom(t("editor.nameFloor", { name: room.name }), (r) => (r.floor = k as FloorMaterial))),
+      ...this.levelRows(room, updRoom),
       h("div", { class: "ed-sub" }, t("editor.room.walls")),
       this.finishChips(WALL_FINISHES, wallFinish, (k) => updRoom(t("editor.room.nameWalls", { name: room.name }), (r) => (r.wall_finish = k as Room["wall_finish"])), room.wall_color),
       (WALL_FINISHES as Record<string, FinishDef>)[wallFinish]?.tintable
@@ -2033,6 +2040,27 @@ export class Editor {
   }
 
   /** A patio or deck off the ground: how high, what its sides are, steps down from its open edges, a railing. */
+  /** A room's floor level: a few steps up or down from the rest of its storey. */
+  private levelRows(room: Room, upd: (label: string, fn: (r: Room) => void) => void): HTMLElement[] {
+    const cur = levelOf(room);
+    const label = t("editor.room.nameFloorLevel", { name: room.name });
+    const set = (v: number) => upd(label, (r) => {
+      const x = roomLevel(v) ?? 0;
+      // level: nothing saved, as before levels
+      if (Math.abs(x) < 0.005) delete r.level;
+      else r.level = x;
+    });
+    const chips: [number, string][] = [[-2 * RISE, levelName(-2 * RISE)], [-RISE, levelName(-RISE)], [0, t("editor.room.level")], [RISE, levelName(RISE)], [2 * RISE, levelName(2 * RISE)]];
+    return [
+      h("div", { class: "ed-sub" }, t("editor.room.floorLevel")),
+      h("div", { class: "ed-chips" },
+        ...chips.map(([v, text]) => h("button", { class: `ed-chip${Math.abs(cur - v) < 0.005 ? " on" : ""}`, onclick: () => set(v) }, text)),
+        h("input", { class: "ed-in num", type: "number", step: "1", min: String(-MAX_LEVEL * 100), max: String(MAX_LEVEL * 100), value: String(Math.round(cur * 100)), "aria-label": t("editor.room.floorLevelCm"),
+          onchange: (e: Event) => set(Number((e.target as HTMLInputElement).value || 0) / 100) })),
+      h("small", { class: "ed-hint" }, Math.abs(cur) < 0.005 ? t("editor.room.levelHint") : `${levelCm(cur)} (${levelName(cur)})`),
+    ];
+  }
+
   private raisedRows(fi: number, o: OutdoorArea, upd: (label: string, fn: (x: OutdoorArea) => void) => void): (HTMLElement | null)[] {
     const deck = o.kind === "deck";
     const raised = isRaised(o);
@@ -3346,26 +3374,30 @@ export class Editor {
   }
 
   /** A storey on top of the house: as high as the one below, linked to the Home Assistant floor of its level when there is one. */
-  private addFloor(): void {
-    const floor = this.newFloor();
+  private addFloor(half = false): void {
+    const floor = this.newFloor(half);
     this.change((p) => p.floors.push(floor), false, t("editor.addName", { name: floor.name }));
     this.select(null);
     this.host.view.showFloor(this.plan.floors.length - 1);
   }
 
-  /** A storey for the top of the house, not yet on the plan: named, as high as the one below, linked to the Home Assistant floor of its level. */
-  private newFloor(): Floor {
+  /**
+   * A storey for the top of the house, not yet on the plan: named, as high as the one below, linked
+   * to the Home Assistant floor of its level. A half storey starts half way up the top one (a
+   * split-level house).
+   */
+  private newFloor(half = false): Floor {
     const floors = this.plan.floors;
     const top = floors.reduce<Floor | null>((a, f) => (!a || f.elevation >= a.elevation ? f : a), null);
     const n = floors.length;
     const names = [t("editor.floor.groundFloor"), t("editor.floor.firstFloor"), t("editor.floor.secondFloor"), t("editor.floor.thirdFloor"), t("editor.floor.fourthFloor"), t("editor.floor.fifthFloor")];
     const taken = new Set(floors.map((f) => f.name.toLowerCase()));
-    const name = [names[n] ?? t("editor.floor.floorN", { n }), t("editor.floor.floorN", { n }), t("editor.floor.floorX", { x: n + 1 })].find((x) => !taken.has(x.toLowerCase())) ?? t("editor.floor.floorX", { x: n + 1 });
+    const name = [...(half ? [t("editor.floor.halfStorey")] : []), names[n] ?? t("editor.floor.floorN", { n }), t("editor.floor.floorN", { n }), t("editor.floor.floorX", { x: n + 1 })].find((x) => !taken.has(x.toLowerCase())) ?? t("editor.floor.floorX", { x: n + 1 });
     const used = new Set(floors.map((f) => f.ha_floor).filter(Boolean));
     const ha = Object.values(this.hass.floors ?? {}).find((x) => x.level === n && !used.has(x.floor_id));
     const floor: Floor = {
       id: newId("floor"), name, ha_floor: ha?.floor_id ?? null,
-      elevation: top ? Math.round((top.elevation + top.height) * 100) / 100 : 0, height: top?.height ?? 2.6,
+      elevation: top ? Math.round((top.elevation + top.height * (half ? 0.5 : 1)) * 100) / 100 : 0, height: top?.height ?? 2.6,
       rooms: [], openings: [], furniture: [], devices: [], walls: [], outdoor: [], fences: [], roofs: [],
     };
     return floor;

@@ -118,6 +118,45 @@ describe("importRoomPlan", () => {
     expect(pic.z - top).toBeGreaterThan(0);
     expect(pic.z - top).toBeLessThan(0.15);
   });
+
+  it("brings in a room whose floor was measured a few steps down at that level, and one 3 cm off level", () => {
+    // room C, right of B: two steps (36 cm) down, its walls reaching down to its floor
+    const LOW = FLOOR - 0.36;
+    const lowWall = (ax: number, az: number, bx: number, bz: number) =>
+      surface(Math.hypot(bx - ax, bz - az), 2.86, (ax + bx) / 2, LOW + 1.43, (az + bz) / 2, Math.atan2(bz - az, bx - ax));
+    const roomC = {
+      walls: [lowWall(7.12, 0, 10, 0), lowWall(10, 0, 10, 3), lowWall(10, 3, 7.12, 3), lowWall(7.12, 3, 7.12, 0)],
+      floors: [{ ...floorOf([[7.12, 0], [10, 0], [10, 3], [7.12, 3]]), transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, LOW, 0, 1] }],
+      sections: [{ label: "kitchen", center: [8.5, LOW, 1.5] }],
+    };
+    // room B's floor 3 cm higher than A's: level enough
+    const roomB3 = { ...roomB, floors: [{ ...floorOf([[4.12, 0], [7, 0], [7, 3], [4.12, 3]]), transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, FLOOR + 0.03, 0, 1] }] };
+    const stepped = {
+      ...scan,
+      rooms: [roomA, roomB3, roomC],
+      walls: [...roomA.walls, ...roomB.walls, ...roomC.walls],
+      // from B down into C, standing on B's floor
+      doors: [...scan.doors, surface(0.9, 2.0, 7.06, FLOOR + 1.0, 1.5, Math.PI / 2)],
+      // C's window 90 cm over C's floor
+      windows: [...scan.windows, surface(1.2, 1.2, 8.5, LOW + 0.9 + 0.6, 0, 0)],
+      objects: [...scan.objects, { category: { sofa: {} }, ...surface(2, 0.8, 8.5, LOW + 0.4, 2.4, Math.PI) }],
+    };
+    const { plan, report } = importRoomPlan(stepped, { rooms: [{ order: 1, name: "Living Room" }, { order: 2, name: "Hall" }, { order: 3, name: "Kitchen" }] }, { frontDoorRoom: "Living Room" });
+    expect(report.warnings).toEqual([]);
+    const f = plan.floors[0];
+    expect(plan.floors).toHaveLength(1);
+    const [a, b, c] = ["living_room", "hall", "kitchen"].map((id) => f.rooms.find((r) => r.id === id)!);
+    expect(a.level).toBeUndefined();
+    expect(b.level).toBeUndefined();
+    expect(c.level).toBeCloseTo(-0.36, 2);
+    const win = f.openings.find((o) => o.kind === "window" && o.room_id === "kitchen")!;
+    expect(win.sill).toBeCloseTo(0.9, 1);
+    expect(f.openings.filter((o) => o.kind === "door")).toHaveLength(3);
+    // the sofa stands on the kitchen's floor (the 3D view lowers it with the room)
+    const sofas = f.furniture.filter((x) => x.type === "sofa");
+    expect(sofas).toHaveLength(2);
+    for (const x of sofas) expect(x.y).toBeUndefined();
+  });
 });
 
 describe("north from House Scan's compass", () => {

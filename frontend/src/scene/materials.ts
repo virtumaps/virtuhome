@@ -4,7 +4,8 @@
 //     (0..1), so walls between the camera and a room slide down to the cut height smoothly. A
 //     lintel over a door or window would end up lying on the door or the frame, so once its wall
 //     is fully cut it drops under the floor instead, and door and window parts stop a hair under
-//     the cut so the wall's cut top covers them
+//     the cut so the wall's cut top covers them. A wall beside a room stepped up is cut that much
+//     higher (its slot value carries how much), so the room's floor never stands over a gap
 //   * room tint: every vertex knows its room; uTint gives a colour and an amount per room
 //     (selection, heatmap, alerts)
 import { Color, DoubleSide, MeshBasicMaterial, type WebGLProgramParametersWithUniforms } from "three";
@@ -15,12 +16,14 @@ export const MAX_WALLS = 128;
 export const WALL_HANG = 512;
 /** Added to a door's or window's parts: cut, they settle just under the wall's cut top instead of on it. */
 export const WALL_TRIM = 256;
+/** A wall slot value plus this times the centimetres its cut is raised by (the higher floor beside it). */
+export const WALL_LIFT = 1024;
 
 // typed arrays: three.js uploads them as they are, without rebuilding them every frame
 export interface FloorUniforms {
   uCut: { value: Float32Array };
   uCutY: { value: number };
-  /** The storey's floor level (where cut lintels hide). */
+  /** The storey's lowest floor (where cut lintels hide). */
   uFloorY: { value: number };
   uCutColor: { value: Color };
   /** rgb + amount per room. */
@@ -56,14 +59,16 @@ varying float vCapCut;
 export const VERT_BODY = /* glsl */ `
 vCapCut = 0.0;
 if (aWall >= 0.0) {
-  float hang = step(${WALL_HANG - 0.5}, aWall);
-  float wall = aWall - ${WALL_HANG}.0 * hang;
+  float lift = floor(aWall / ${WALL_LIFT}.0);
+  float rest = aWall - ${WALL_LIFT}.0 * lift;
+  float hang = step(${WALL_HANG - 0.5}, rest);
+  float wall = rest - ${WALL_HANG}.0 * hang;
   float trim = step(${WALL_TRIM - 0.5}, wall);
   wall -= ${WALL_TRIM}.0 * trim;
   float slot = floor(wall * 0.5 + 0.01);
   float cut = uCut[int(slot)];
   if (cut > 0.001) {
-    transformed.y = mix(transformed.y, min(transformed.y, uCutY - 0.003 * trim), cut);
+    transformed.y = mix(transformed.y, min(transformed.y, uCutY + lift * 0.01 - 0.003 * trim), cut);
     if (hang > 0.5 && cut > 0.999) transformed.y = uFloorY - 0.01;
     if (wall - slot * 2.0 > 0.5) vCapCut = cut;
   }

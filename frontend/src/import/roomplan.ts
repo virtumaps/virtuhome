@@ -4,8 +4,9 @@
 // CapturedRoom, plus optionally the House Scan app's manifest with the room names picked while
 // scanning. The result is a plan with the walls straight, the front door at the bottom, rooms one
 // wall apart joined on the wall's middle, doors and windows on their edges and furniture mapped.
-import { newId, normalizePlan, DEFAULT_SETTINGS, type Floor, type Furniture, type Opening, type Plan, type Room, type Vec2 } from "../model/plan";
+import { newId, normalizePlan, roomLevel, DEFAULT_SETTINGS, type Floor, type Furniture, type Opening, type Plan, type Room, type Vec2 } from "../model/plan";
 import { centroid, pointInPolygon, segmentDistance } from "../model/geom";
+import { levelOf, STEP_MIN } from "../model/levels";
 import { FURNITURE } from "../scene/furniture-lib";
 import { t, type EditorPlainKey } from "../i18n/editor";
 
@@ -203,6 +204,8 @@ export function importRoomPlan(data: CapturedStructureJson, manifest?: Manifest 
     poly: Vec2[];
     lines: ["h" | "v", number][];
     shared: boolean[];
+    /** Its floor's height in the scan. */
+    floorY: number;
   }
   const rooms: Work[] = [];
   rawRooms.forEach((r, i) => {
@@ -215,7 +218,7 @@ export function importRoomPlan(data: CapturedStructureJson, manifest?: Manifest 
     const poly = f.polygonCorners!.map((c) => rot(apply(m, c), straighten));
     const label = r.sections?.find((s) => s.label && s.label !== "unidentified")?.label;
     const name = names[i] ?? (label ? (LABELS[label] ? t(LABELS[label]) : label) : t("editor.findRooms.roomX", { x: i + 1 }));
-    rooms.push({ name: cleanName(name), story: r.story ?? f.story ?? 0, poly, lines: [], shared: [] });
+    rooms.push({ name: cleanName(name), story: r.story ?? f.story ?? 0, poly, lines: [], shared: [], floorY: m[13] });
   });
 
   // 2. square up: each edge on one horizontal or vertical line
@@ -381,8 +384,13 @@ export function importRoomPlan(data: CapturedStructureJson, manifest?: Manifest 
     used.add(id);
     roomIds.set(r, id);
     const room: Room = { id, name: r.name, area_id: null, points: r.poly, floor: guessFloor(r.name) };
+    // a floor measured a few steps up or down from the rest of its storey
+    const step = r.floorY - (level.get(r.story) ?? base);
+    if (isFinite(step) && Math.abs(step) > STEP_MIN) room.level = roomLevel(step);
     floorOf(r.story).rooms.push(room);
   }
+  /** The floor level where something stands, from its storey's. */
+  const levelIn = (story: number, p: Vec2) => levelOf(floorOf(story)?.rooms.find((r) => pointInPolygon(p, r.points)));
 
   // 6. doors, windows and openings onto their room edges
   let openingCount = 0;
@@ -401,11 +409,15 @@ export function importRoomPlan(data: CapturedStructureJson, manifest?: Manifest 
         });
       }
       const b = best as { d: number; r: Work; e: number; t: number; len: number } | null;
+      // from the floor of a room it opens into: its own, or the one through it
+      const own = b ? levelOf(floorOf(story).rooms.find((r) => r.id === roomIds.get(b.r))) : 0;
+      const near = rooms.filter((r) => r.story === story && edges(r.poly).some(([a, c]) => segmentDistance(p, a, c).d < 0.45));
+      const onFloor = near.some((r) => Math.abs(bottom - levelOf(floorOf(story).rooms.find((x) => x.id === roomIds.get(r)))) < 0.15);
       if (!b || b.d > 0.45) {
         warnings.push(t("editor.import.aXAtList", { x: kind ?? "opening", list: p.map((v) => v.toFixed(1)).join(", ") }));
         continue;
       }
-      const isDoor = kind === "door" || (kind === null && bottom < 0.15);
+      const isDoor = kind === "door" || (kind === null && (bottom - own < 0.15 || onFloor));
       const op: Opening = {
         id: newId("op"),
         room_id: roomIds.get(b.r)!,
@@ -413,7 +425,7 @@ export function importRoomPlan(data: CapturedStructureJson, manifest?: Manifest 
         offset: round(Math.max(width / 2, Math.min(b.len - width / 2, b.t))),
         width: round(Math.min(width, b.len)),
         height: round(height),
-        sill: isDoor ? 0 : round(Math.max(0, bottom)),
+        sill: isDoor ? 0 : round(Math.max(0, bottom - own)),
         kind: kind === null ? (isDoor ? "passage" : "window") : kind,
       };
       floorOf(story).openings.push(op);
@@ -476,7 +488,9 @@ export function importRoomPlan(data: CapturedStructureJson, manifest?: Manifest 
     const cat = Object.keys(o.category ?? {})[0] ?? "";
     const it = item(o);
     let { centre, axis } = it;
-    const { bottom, story } = it;
+    const { story } = it;
+    // from the floor of the room it stands in
+    const bottom = it.bottom - levelIn(story, fin(centre));
     let [w = 0.5, h = 0.5, d = 0.5] = o.dimensions ?? [];
     const type = typeFor(cat, o.attributes ?? {}, w, h, d, bottom, roomNameAt(story, fin(centre)));
     if (!type) continue;
@@ -523,7 +537,7 @@ export function importRoomPlan(data: CapturedStructureJson, manifest?: Manifest 
       const hh = round(fit(sh, def[2]));
       const dd = round(type === "plant" || type === "plant_tall" ? w : def[1]);
       const p = fin(rot([o.position[0], o.position[2]], straighten));
-      const bottom = o.position[1] - (sh && isFinite(sh) ? sh : def[2]) / 2 - (level.get(story) ?? 0);
+      const bottom = o.position[1] - (sh && isFinite(sh) ? sh : def[2]) / 2 - (level.get(story) ?? 0) - levelIn(story, p);
       const piece: Furniture = { id: newId("f"), type, x: p[0], z: p[1], rotation: 0, w, d: dd, h: hh };
       const fl = floorOf(story);
       if (WALL_DECOR.has(type)) {

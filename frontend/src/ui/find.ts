@@ -8,7 +8,8 @@ import { pointInPolygon } from "../model/geom";
 import { spaces, type Device, type Plan } from "../model/plan";
 import { openingPoint } from "../model/walls";
 import { linkedEntities } from "../scene/devices";
-import { baseHeight, furnitureName } from "../scene/furniture-lib";
+import { baseHeight, CEILING_LAMPS, furnitureName } from "../scene/furniture-lib";
+import { levelAt, levelOf } from "../model/levels";
 
 export type FoundKind = "room" | "garden" | "device" | "furniture" | "scene" | "script";
 
@@ -79,7 +80,9 @@ export function findIndex(plan: Plan, hass: Hass, aliases: Record<string, string
     for (const x of f.furniture) {
       const ri = at(x.x, x.z);
       const label = furnitureName(x.type) ?? x.type;
-      const spot = { x: x.x, z: x.z, y: baseHeight(x, f.height) + x.h + 0.15 };
+      // over its room's floor, a few steps up or down (a ceiling lamp hangs where it always does)
+      const level = CEILING_LAMPS.has(x.type) && (x.y === undefined || x.y === null) ? 0 : levelAt(f, [x.x, x.z]);
+      const spot = { x: x.x, z: x.z, y: level + baseHeight(x, f.height) + x.h + 0.15 };
       const linked = linkedEntities(x);
       for (const id of linked) entity(id, fi, ri, spot, [label]);
       // a piece without a device, once for each kind in a room (six dining chairs are one)
@@ -91,7 +94,8 @@ export function findIndex(plan: Plan, hass: Hass, aliases: Record<string, string
     for (const o of f.openings) {
       const p = openingPoint(f, o);
       const ri = sp.findIndex((s) => s.id === o.room_id);
-      const spot = p ? { x: p[0], z: p[1], y: o.kind === "window" ? o.sill + o.height / 2 : 1.05 } : undefined;
+      const level = levelOf(f.rooms.find((r) => r.id === o.room_id));
+      const spot = p ? { x: p[0], z: p[1], y: (o.kind === "window" ? o.sill + o.height / 2 : 1.05) + level } : undefined;
       for (const id of [o.entity, o.cover, o.lock]) if (id) entity(id, fi, ri, spot);
     }
   });

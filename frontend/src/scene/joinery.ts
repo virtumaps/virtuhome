@@ -76,9 +76,11 @@ export function paneCount(width: number): number {
 export interface OpeningInfo {
   opening: Opening;
   wallSlot: number;
+  /** Its wall's slot value for the cutaway (the slot, and how far its cut is raised; -1: none). */
+  ws: number;
   /** The room it belongs to (its moving parts are lit by that room's lamps). */
   room: number;
-  /** Middle of the opening on the wall's centre line, at the storey's floor (world). */
+  /** Middle of the opening on the wall's centre line (world): a door's on the floor it stands on, a window's on the storey's. */
   base: V3;
   /** Along the wall (from its start to its end), and into the opening's own room. */
   along: Vec2;

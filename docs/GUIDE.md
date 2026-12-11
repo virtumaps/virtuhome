@@ -446,8 +446,9 @@ While scanning with House Scan:
 
 To import: Edit → **Home** → **Demo home, house type, import** → **Import a scan or plan…**, and choose the scan's files together:
 `house.json`, `manifest.json` (room names) and `detections.json` (decoration). Rooms, doors,
-windows, furniture and decor come from the scan, with the walls straightened. Importing replaces the
-plan you have, after asking.
+windows, furniture and decor come from the scan, with the walls straightened. A room whose floor the
+scan measured more than 5 cm higher or lower than the rest of its storey comes in with that
+**Floor level**. Importing replaces the plan you have, after asking.
 
 Then go on to [Place your devices](#place-your-devices).
 
@@ -507,6 +508,14 @@ takes the area's name when you link it. Edit → **Rooms** lists every room with
 
 Until the home has its first room, the 3D view says **Your home will show here**.
 
+**Rooms a few steps up or down** (a kitchen extension two steps down, a raised dining area): tap the
+room and set its **Floor level** in **Selected**, with **2 steps down**, **1 step down**, **Level**,
+**1 step up**, **2 steps up**, or any height in cm (up to 1.5 m either way). The 2D plan shows it
+under the room's name (**20.0 m² · −36 cm**). Its floor and everything in it move up or down; the
+ceiling stays where it is. A door or opening to a room at another level stands on the higher floor,
+with steps down into the lower room, as wide as the opening (a step for every 18 cm or so). For a
+longer flight, add **Stairs**.
+
 For an upstairs, [add a floor](#storeys): the floor below shows faintly in the 2D plan, to draw the
 new floor's rooms over.
 
@@ -559,6 +568,13 @@ Edit → **Home** → **Floors** lists each storey: its name, the Home Assistant
 
 - **Add a floor** puts a new storey on top, as high as the one below, linked to the Home Assistant
   floor of its level when there is one. VirtuHome shows it, ready to draw its rooms in the 2D plan.
+- **Add a half storey** does the same, but starting half way up the top storey: the other half of a
+  split-level house. Draw its rooms beside the rooms below, not over them. Its outside walls reach
+  down to the ground where nothing is under them, and the walls of the storey beside it stop under
+  its floor, so a door or opening in its wall can take **Stairs** up from the lower rooms. Change its
+  **Level (m)** for a storey that starts a third of the way up, or any other height.
+- A room only a few steps up or down from the rest of its storey doesn't need a storey of its own:
+  give it a **Floor level** ([Draw it in the 2D plan](#draw-it-in-the-2d-plan)).
 - The bin beside a floor's name removes it, with everything on it, after asking. The other floors
   keep their levels.
 - A house that already has a roof: once the new floor's rooms are drawn, tap the roof and set
@@ -754,6 +770,8 @@ stay out of the replays of the past: a replay shows people home or away, never w
 
 Tap a room in 3D (or **Show** in **Rooms**):
 - **Floor**: the finish. Each finish is a tile showing what it looks like.
+- **Floor level**: a few steps up or down from the rest of the storey (see
+  [Draw it in the 2D plan](#draw-it-in-the-2d-plan)).
 - **Walls**: paint or wallpaper and a colour; the tiles show the wallpapers in the colour picked.
   **Use these walls everywhere** copies them to every room.
 - **Add furniture and decor**: search ("plant, sofa, dumbbells…") or pick a category, then tap an

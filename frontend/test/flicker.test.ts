@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { buildPlan } from "../src/import/draft";
 import { importSh3d } from "../src/import/sh3d";
 import { importSimple } from "../src/import/simple";
-import { DEFAULT_SETTINGS, solarSize, type Plan, type Roof } from "../src/model/plan";
+import { DEFAULT_SETTINGS, normalizePlan, solarSize, type Plan, type Roof } from "../src/model/plan";
 import { ROOF_SHAPE_ORDER, ROOF_SHAPES } from "../src/scene/roofs";
 import { buildFloor } from "../src/scene/build";
-import { WALL_HANG, WALL_TRIM } from "../src/scene/materials";
+import { WALL_HANG, WALL_LIFT, WALL_TRIM } from "../src/scene/materials";
 import { DAY } from "../src/scene/palette";
 
 type P2 = [number, number];
@@ -61,10 +61,13 @@ function flicker(plan: Plan, cut: number | null, fi = 0, roofs = false): string[
     let y = g.pos[v * 3 + 1];
     let w = g.wall[v];
     if (cut !== null && w >= 0) {
+      // as the shader does: a wall beside a raised floor is cut that much higher
+      const lift = Math.floor(w / WALL_LIFT);
+      w -= lift * WALL_LIFT;
       const hang = w >= WALL_HANG - 0.5;
       if (hang) w -= WALL_HANG;
       const trim = w >= WALL_TRIM - 0.5;
-      y = hang ? -0.01 : Math.min(y, cut - (trim ? 0.003 : 0));
+      y = hang ? plan.floors[fi].elevation + fb.lowest - 0.01 : Math.min(y, cut + lift * 0.01 - (trim ? 0.003 : 0));
     }
     return [g.pos[v * 3], y, g.pos[v * 3 + 2]];
   };
@@ -160,6 +163,27 @@ describe("no flickering surfaces in a built floor", () => {
 
   it("with the walls cut down", () => {
     expect(flicker(house(), 1.15)).toEqual([]);
+  });
+
+  it("with rooms a few steps up and down: a door and an opening between levels, walls up and cut down", () => {
+    for (const [b, c] of [[-0.36, 0], [0.36, 0], [0.18, -0.54], [-0.04, 0]]) {
+      const p = house();
+      p.floors[0].rooms[0].level = c;
+      p.floors[0].rooms[1].level = b;
+      // a wide opening as well as the door
+      p.floors[0].openings.push({ id: "o", room_id: "a", edge: 1, offset: 0.6, width: 0.8, height: 2, sill: 0, kind: "passage" });
+      p.floors[0].openings.find((o) => o.id === "d")!.offset = 2.1;
+      expect(flicker(p, null), `${b} ${c}`).toEqual([]);
+      expect(flicker(p, 1.15), `${b} ${c}`).toEqual([]);
+    }
+  });
+
+  it("in a split-level house: stepped rooms, a half storey and the storey over it", () => {
+    const plan = normalizePlan(JSON.parse(readFileSync(new URL("./fixtures/plans/levels.json", import.meta.url), "utf8")));
+    plan.floors.forEach((f, fi) => {
+      expect(flicker(plan, null, fi), f.id).toEqual([]);
+      expect(flicker(plan, f.elevation + 1.15, fi), f.id).toEqual([]);
+    });
   });
 
   it("in imported plans", async () => {

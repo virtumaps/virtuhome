@@ -21,6 +21,13 @@
 - The guide's website has the extensions' **licence terms**, **refund policy**, **privacy notice**
   for the licence server and **support** page (from `docs/legal/`), linked from the footer of every
   page, from the guide's Extensions part and from SUPPORT.md.
+- **Rooms a few steps up or down**: a room's **Floor level** (Edit → the room) moves its floor and
+  everything in it, such as a kitchen two steps down or a raised dining area. A door or opening to a
+  room at another level stands on the higher floor, with steps down into the lower room, and the 2D
+  plan shows the level under the room's name. Scans bring in rooms measured more than 5 cm off level.
+- **Split-level houses**: **Add a half storey** starts a storey half way up the top one. Its outside
+  walls reach down to the ground, the storey beside it stops under its floor, and stairs from the
+  lower rooms meet it.
 
 ### Changed
 - Extensions are paid add-ons that anyone can try and buy, no longer only for VirtuMaps installation
