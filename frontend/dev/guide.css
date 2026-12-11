@@ -95,3 +95,4 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 
 footer { border-top: 1px solid var(--line); padding: 16px; color: var(--muted); font-size: 0.9rem; text-align: center; }
 footer p { margin: 0; }
+footer p.legal { margin-top: 6px; }

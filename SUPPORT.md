@@ -29,10 +29,13 @@ VirtuHome is made by a small team. We read every question and issue, and usually
 few days. Questions answered in Discussions help the next person too, so please ask there rather
 than by email.
 
-## Installation clients and extensions
+## Extensions
 
-If VirtuMaps installed your smart home, use the contact you were given. For help with a licence key
-or an extension, email info@virtumaps.com.
+For help with a licence key or an extension, email info@virtumaps.com with your receipt or key: we
+answer within 5 working days. What support for
+extensions includes is in [docs/legal/support.md](docs/legal/support.md), with the
+[licence terms](docs/legal/terms.md), [refunds](docs/legal/refunds.md) and
+[privacy notice](docs/legal/privacy.md).
 
 ## Security problems
 

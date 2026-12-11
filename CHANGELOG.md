@@ -18,6 +18,16 @@
   address. A notification from the Companion app can open the right room, and the app's widgets and
   shortcuts can put VirtuHome, or **Now**, on the phone's home screen. Links only show; they never
   switch anything.
+- The guide's website has the extensions' **licence terms**, **refund policy**, **privacy notice**
+  for the licence server and **support** page (from `docs/legal/`), linked from the footer of every
+  page, from the guide's Extensions part and from SUPPORT.md.
+
+### Changed
+- Extensions are paid add-ons that anyone can try and buy, no longer only for VirtuMaps installation
+  clients: the README, the guide (with how to buy one), SUPPORT.md and the licence terms, refunds
+  and support pages say so.
+- The **Network** extension is now called **Device health**, as its panel already was (Extras' text
+  and the guide).
 
 ## 0.22.0
 
