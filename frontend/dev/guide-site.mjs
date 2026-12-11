@@ -3,6 +3,8 @@
 // search. GUIDE.md stays the one source. Anchors are GitHub's, so a link that works on GitHub works
 // here: GUIDE.md#storeys is get-your-home-in.html#storeys, and the front page sends #storeys on to
 // it. dev/site.mjs writes it into site/, and the previous minor release's guide into site/<minor>/.
+// The newest guide also has the pages for buying extensions (docs/legal/<name>.md → <name>.html):
+// the licence terms, refunds, privacy and support, linked from every page's footer.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -11,8 +13,10 @@ import { escapeHtml, inline, parse, render, textOf } from "./markdown.mjs";
 const repo = new URL("../..", import.meta.url).pathname;
 export const SITE = "https://virtumaps.github.io/virtuhome/";
 export const REPO = "https://github.com/virtumaps/virtuhome";
+/** The pages for buying extensions, beside the guide, and the footer's names for them. */
+export const LEGAL = { terms: "Terms", refunds: "Refunds", privacy: "Privacy", support: "Support" };
 /** Names the site already uses, which no part may take. */
-const TAKEN = new Set(["index", "demo", "guide", "search", "anchors"]);
+const TAKEN = new Set(["index", "demo", "guide", "search", "anchors", ...Object.keys(LEGAL)]);
 
 /** docs/GUIDE.md as it is now. */
 export const readGuide = () => readFileSync(join(repo, "docs/GUIDE.md"), "utf8");
@@ -20,6 +24,12 @@ export const readGuide = () => readFileSync(join(repo, "docs/GUIDE.md"), "utf8")
 export const currentVersion = () => JSON.parse(readFileSync(join(repo, "custom_components/virtuhome/manifest.json"), "utf8")).version;
 /** A file of this checkout, by its path in the repository (null: there is none). */
 const readRepo = (path) => (existsSync(join(repo, path)) ? readFileSync(join(repo, path)) : null);
+/** The pages for buying extensions as they are now, by name (those that exist). */
+export const readLegal = () =>
+  Object.fromEntries(Object.keys(LEGAL).flatMap((name) => {
+    const data = readRepo(`docs/legal/${name}.md`);
+    return data ? [[name, data.toString("utf8")]] : [];
+  }));
 
 /** The release tags in this checkout (none without git, or in a clone without its tags). */
 export function releaseTags() {
@@ -131,15 +141,17 @@ function sections(list) {
  * (anchors.json) and the pictures. `problems` lists links that lead nowhere; the site isn't built
  * while there are any. `read` gives a file of the repository by its path (the pictures, and the
  * files the guide links). `root` leads from the guide to the site's root (the demo), `older` lists
- * older guides to link to, and `newest` is the newest guide, when this one is older.
+ * older guides to link to, and `newest` is the newest guide, when this one is older. `legal` is the
+ * pages for buying extensions, by name (an older guide has none: the newest one's serve it).
  */
-export function guideSite({ md = readGuide(), version = currentVersion(), read = readRepo, root = "", older = [], newest = null } = {}) {
+export function guideSite({ md = readGuide(), version = currentVersion(), read = readRepo, root = "", older = [], newest = null, legal = newest ? {} : readLegal() } = {}) {
   const problems = [];
   const list = parts(md);
   const map = anchors(list);
   const pictures = new Map();
   const versions = newest ? `newest: <a href="${newest.href}">${escapeHtml(newest.version)}</a>` : older.map((o) => `older: <a href="${o.href}">${escapeHtml(o.version.replace(/\.\d+$/, ""))}</a>`).join(" ");
-  const shared = { version, versions, root, search: true };
+  const footer = Object.keys(LEGAL).filter((name) => legal[name]).map((name) => `<a href="${name}.html">${LEGAL[name]}</a>`).join(" · ");
+  const shared = { version, versions, root, search: true, footer };
   for (const p of list) if (TAKEN.has(p.id)) problems.push(`A part can't be called "${p.title}": ${p.file} is taken`);
 
   const options = (here) => ({
@@ -152,8 +164,11 @@ export function guideSite({ md = readGuide(), version = currentVersion(), read =
         if (!to) problems.push(`${here.file}: the link ${url} has no heading`);
         return !to ? url : to.startsWith(`${here.file}#`) ? to.slice(here.file.length) : to;
       }
-      // a file beside the guide: pictures are copied to the site, anything else is linked on GitHub
+      // a file beside the guide: pictures are copied to the site, the pages for buying extensions are
+      // pages of it, anything else is linked on GitHub
       const [file, hash] = beside(url);
+      const name = /^docs\/legal\/([a-z]+)\.md$/.exec(file)?.[1];
+      if (kind === "link" && name && legal[name]) return `${name}.html${hash ? `#${hash}` : ""}`;
       const data = read(file);
       if (!data) problems.push(`${here.file}: ${url} isn't in the repository`);
       if (kind === "link") return `${REPO}/blob/v${version}/${file}${hash ? `#${hash}` : ""}`;
@@ -213,6 +228,35 @@ export function guideSite({ md = readGuide(), version = currentVersion(), read =
     const title = p.heading ? `${p.title} · VirtuHome guide` : "VirtuHome: your home in 3D in Home Assistant";
     return { name: p.file, text: page({ title, description, main, nav: nav(p), head: p.heading ? "" : redirects(map), ...shared }) };
   });
+  for (const [name, text] of Object.entries(legal)) {
+    const blocks = parse(text);
+    const ids = new Set(headings(blocks).map((h) => h.id));
+    const here = `${name}.html`;
+    const opts = {
+      href(url) {
+        if (/^([a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return url;
+        const [path, hash = ""] = url.split("#");
+        if (!path) {
+          if (!ids.has(hash)) problems.push(`${here}: the link ${url} has no heading`);
+          return url;
+        }
+        // another of these pages, or a part of the guide (../GUIDE.md#anchor)
+        const other = /^([a-z]+)\.md$/.exec(path)?.[1];
+        if (other && legal[other]) return `${other}.html${hash ? `#${hash}` : ""}`;
+        if (path === "../GUIDE.md" && (!hash || map[hash])) return hash ? map[hash] : "index.html";
+        problems.push(`${here}: ${url} leads nowhere`);
+        return url;
+      },
+    };
+    const title = textOf(inline(blocks.find((b) => b.type === "heading")?.text ?? LEGAL[name]));
+    const first = blocks.find((b) => b.type === "paragraph");
+    const summary = first ? textOf(inline(first.text)).replace(/\s+/g, " ") : "";
+    const description = summary.length > 160 ? `${summary.slice(0, 160).replace(/\s+\S*$/, "")}…` : summary;
+    const main = render(blocks, opts)
+      .replace(/<table>/g, '<div class="scroll" tabindex="0" role="region" aria-label="Table">\n<table>')
+      .replace(/<\/table>/g, "</table>\n</div>");
+    files.push({ name: here, text: page({ title: `${title} · VirtuHome`, description, main, nav: nav(null), head: "", ...shared }) });
+  }
   const index = sections(list);
   files.push({ name: "search.html", text: page({ title: "Search · VirtuHome guide", description: "Search the VirtuHome guide.", main: searchMain(list), nav: nav(null), head: "", ...shared, search: false }) });
   files.push({ name: "search.json", text: JSON.stringify(index) });
@@ -266,7 +310,7 @@ function redirects(map) {
   return `<script>(function(){var m=${json},h=location.hash.slice(1);try{h=decodeURIComponent(h)}catch(e){}if(m[h])location.replace(m[h])})()</script>\n`;
 }
 
-function page({ title, description, main, nav, version, versions, root, search, head }) {
+function page({ title, description, main, nav, version, versions, root, search, head, footer }) {
   return `<!doctype html>
 <html lang="en-GB">
 <head>
@@ -301,6 +345,7 @@ ${main}
 </div>
 <footer>
 <p>This guide is for VirtuHome ${escapeHtml(version)}, and on <a href="${REPO}/blob/v${escapeHtml(version)}/docs/GUIDE.md">GitHub</a> · <a href="${REPO}/releases">All releases</a> · <a href="${REPO}/issues">Report a problem</a></p>
+${footer ? `<p class="legal">Extensions: ${footer}</p>\n` : ""}
 </footer>
 </body>
 </html>

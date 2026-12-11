@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { anchors, guideSite, imageSize, parts, previousMinor, readGuide, SITE } from "../dev/guide-site.mjs";
+import { anchors, guideSite, imageSize, LEGAL, parts, previousMinor, readGuide, readLegal, SITE } from "../dev/guide-site.mjs";
 import { parse, type Block } from "../dev/markdown.mjs";
 import { GUIDE_URL, guideLink } from "../src/ui/guide";
 
@@ -8,9 +8,9 @@ const md = readGuide();
 const site = guideSite({ md, version: "1.2.3", older: [{ version: "1.1.4", href: "1.1/" }] });
 const files = new Map(site.files.map((f) => [f.name, f]));
 const pages = site.files.filter((f) => f.name.endsWith(".html"));
-/** A small guide, with pretend files beside it. */
+/** A small guide, with pretend files beside it (and no pages for buying extensions, unless given). */
 const small = (text: string, have: string[] = [], more = {}) =>
-  guideSite({ md: text, version: "1.0.0", read: (path) => (have.includes(path) ? new Uint8Array([1]) : null), ...more });
+  guideSite({ md: text, version: "1.0.0", read: (path) => (have.includes(path) ? new Uint8Array([1]) : null), legal: {}, ...more });
 const text = (s: ReturnType<typeof guideSite>, name: string) => s.files.find((f) => f.name === name)!.text!;
 
 function headings(blocks: Block[], found: string[] = []) {
@@ -33,7 +33,7 @@ describe("the guide's website", () => {
   it("has a page for each part of docs/GUIDE.md", () => {
     const count = md.split("\n").filter((l) => l.startsWith("## ")).length;
     expect(pages.map((p) => p.name)).toEqual(expect.arrayContaining(["index.html", "install.html", "get-your-home-in.html", "faq.html", "troubleshooting.html"]));
-    expect(pages.length).toBe(count + 2); // and the search page
+    expect(pages.length).toBe(count + 2 + Object.keys(LEGAL).length); // the search page, and the pages for buying extensions
     expect(site.problems).toEqual([]);
   });
 
@@ -100,6 +100,36 @@ describe("the guide's website", () => {
       expect(p.text).toContain('<script type="module" src="guide.js"></script>');
       expect(p.text!.includes("<script>")).toBe(p.name === "index.html");
     }
+  });
+
+  it("has the pages for buying extensions, linked from every page's footer and from the guide", () => {
+    expect(Object.keys(readLegal()).sort()).toEqual(Object.keys(LEGAL).sort());
+    const terms = files.get("terms.html")!.text!;
+    expect(terms).toContain("<title>Licence terms for VirtuHome extensions · VirtuHome</title>");
+    expect(terms).toContain('<h1 id="licence-terms-for-virtuhome-extensions">');
+    expect(terms).toContain('<a href="privacy.html">privacy notice</a>');
+    expect(files.get("support.html")!.text).toContain('<a href="troubleshooting.html">troubleshooting</a>');
+    for (const p of pages) expect(p.text, p.name).toContain('<p class="legal">Extensions: <a href="terms.html">Terms</a> · <a href="refunds.html">Refunds</a> · <a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></p>');
+    expect(files.get("extensions-and-virtuhome-pro.html")!.text).toContain('<a href="terms.html">licence terms</a>');
+    // nothing internal is published
+    for (const name of Object.keys(LEGAL)) expect(files.get(`${name}.html`)!.text).not.toMatch(/\[(decide|check)|[Dd]raft|£\d/);
+    // an older guide leaves them to the newest
+    const old = small("# G\n\n## One\n\nText.\n", [], { newest: { version: "2.0.0", href: "../", anchors: {} }, legal: undefined });
+    expect(old.files.map((f) => f.name)).not.toContain("terms.html");
+    expect(text(old, "one.html")).not.toContain('class="legal"');
+  });
+
+  it("finds a link on a page for buying extensions that leads nowhere", () => {
+    const legal = { terms: "# Terms\n\n[a](refunds.md) [b](../GUIDE.md#one) [c](#nowhere) [d](nope.md) [e](../GUIDE.md#gone)\n" };
+    const s = small("# G\n\n## One\n\n[t](legal/terms.md)\n", [], { legal });
+    expect(s.problems).toEqual([
+      "terms.html: refunds.md leads nowhere",
+      "terms.html: the link #nowhere has no heading",
+      "terms.html: nope.md leads nowhere",
+      "terms.html: ../GUIDE.md#gone leads nowhere",
+    ]);
+    expect(text(s, "terms.html")).toContain('<a href="one.html">b</a>');
+    expect(text(s, "one.html")).toContain('<a href="terms.html">t</a>');
   });
 
   it("knows where the parts and anchors are", () => {

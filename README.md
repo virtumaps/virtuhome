@@ -66,8 +66,8 @@ and shadows, and the weather.
   the biggest users and what is not measured yet, and how good each part of the roof is for solar
   panels) and Security (what happened played back on the
   house: doors, motion, cameras, the doorbell and the alarm on a timeline, and what happened while
-  everyone was out) come with [VirtuHome Pro](#extensions-and-virtuhome-pro), available to VirtuMaps
-  installation clients.
+  everyone was out) come with [VirtuHome Pro](#extensions-and-virtuhome-pro): paid add-ons you can
+  try free for 14 days first.
 
 **[Read the user guide](https://virtumaps.github.io/virtuhome/)**: installing, getting your home in
 with or without a scanner, devices, wall tablets, FAQ and troubleshooting. It is also here as
