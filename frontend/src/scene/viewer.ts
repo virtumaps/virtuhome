@@ -8,9 +8,10 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { showsValue, spaces, type Device, type Floor, type Furniture, type Opening, type Plan, type Vec2 } from "../model/plan";
 import { pointInPolygon } from "../model/geom";
-import { addFanBlades, buildFloor, buildRoofs, clipToRect, groundAt, hasMoving, lin, outdoorAt, SLAB, stairwells, type DeviceTarget, type FloorBuild, type GlowSlot, type ItemRef, type LampInfo } from "./build";
+import { levelAt, overlaps } from "../model/levels";
+import { addFanBlades, buildFloor, buildRoofs, clipToRect, groundAt, hasMoving, lin, outdoorAt, pieceBottom, SLAB, splitKey, stairwells, type DeviceTarget, type FloorBuild, type GlowSlot, type ItemRef, type LampInfo } from "./build";
 import { APPLIANCE_TYPES, FAN_TYPES, WATER_TYPES } from "./devices";
-import { baseHeight, FURNITURE } from "./furniture-lib";
+import { FURNITURE } from "./furniture-lib";
 import { faceInfos, type RoofFaceInfo } from "./roof-info";
 import { fromRoofFrame, planeHeight } from "./roofs";
 import { Geo, type V3 } from "./geo";
@@ -633,7 +634,8 @@ export class Viewer {
     const { north: _north, sky: _sky, ...settings } = plan.settings;
     const { background: _background, roofs: _roofs, ...floor } = plan.floors[i];
     // the realistic look builds in day colours and lights the time of day
-    return JSON.stringify([settings, unlabelled(floor), stairwells(plan, i), i === 0, i < plan.floors.length - 1, this.look ? "" : this.pal.name, !!this.look, this.low]);
+    // in a split-level house its outside walls meet the storeys beside it
+    return JSON.stringify([settings, unlabelled(floor), stairwells(plan, i), splitKey(plan, i), i === 0, i < plan.floors.length - 1, this.look ? "" : this.pal.name, !!this.look, this.low]);
   }
 
   /** Everything a storey's roofs depend on: they are rebuilt on their own (dragging a panel along one is cheap). */
@@ -656,7 +658,7 @@ export class Viewer {
     const u = floorUniforms();
     u.uCutColor.value.setHex(this.look ? 0x2c2f34 : this.pal.wallCut);
     u.uCutY.value = fb.floor.elevation + this.cutHeight;
-    u.uFloorY.value = fb.floor.elevation;
+    u.uFloorY.value = fb.floor.elevation + fb.lowest;
     u.uIndoor.value = fb.floor.rooms.length;
     const dynGeo = new Geo();
     const dynGlassGeo = new Geo();
@@ -724,7 +726,7 @@ export class Viewer {
     f.roofKey = this.roofKey(i);
     this.paintFloor(f);
     f.u.uCutY.value = fb.floor.elevation + this.cutHeight;
-    f.u.uFloorY.value = fb.floor.elevation;
+    f.u.uFloorY.value = fb.floor.elevation + fb.lowest;
     f.u.uIndoor.value = fb.floor.rooms.length;
     this.disposeShells(f);
     [f.shade, f.ghost] = this.makeShadowShells(fb, f.group);
@@ -1122,13 +1124,21 @@ export class Viewer {
   }
 
   private layoutFloors(): void {
-    let lift = 0;
+    // pulled apart, a storey rises over each one under it; the storeys of a split-level house that
+    // stand side by side rise together
+    const lifts: number[] = [];
     this.floors.forEach((f, i) => {
       const above = this.mode === "floor" && i > this.activeFloor;
       f.group.visible = !above;
+      let lift = 0;
+      for (let j = 0; j < i; j++) {
+        const g = this.floors[j].fb.floor, h = f.fb.floor;
+        const over = !g.rooms.length || !h.rooms.length || overlaps(g, h);
+        lift = Math.max(lift, lifts[j] + (over ? EXPLODE_GAP : 0));
+      }
+      lifts.push(lift);
       f.offset = this.apart ? lift : 0;
       f.group.position.y = f.offset;
-      if (this.apart) lift += EXPLODE_GAP;
       f.u.uDim.value = this.mode === "floor" && i < this.activeFloor ? 0.45 : 1;
     });
     const groundY = (this.floors[0]?.fb.floor.elevation ?? 0) - SLAB - 0.01;
@@ -1139,6 +1149,7 @@ export class Viewer {
     this.ground.scale.set(r, r, 1);
     this.ground.position.x = (b.minX + b.maxX) / 2;
     this.ground.position.z = (b.minZ + b.maxZ) / 2;
+    this.sinkGround(r);
     if (this.look) {
       // the shadow covers what casts it: the house as stacked now (storeys hidden above the one shown
       // still stand there for the sun), its garden, fences and garden furniture
@@ -1165,6 +1176,39 @@ export class Viewer {
     this.sceneChanged = true;
     this.updateCutTargets(true);
     this.updateRoofs();
+  }
+
+  /** What the ground was last cut for (rooms stepped down below it), "" when it is a whole disc. */
+  private groundCut = "";
+
+  /** The ground opens where a room of the lowest storey is stepped down below it. */
+  private sinkGround(r: number): void {
+    const rooms = this.floors[0]?.fb.floor.rooms.filter((x) => (x.level ?? 0) < 0.02 - SLAB) ?? [];
+    const cx = this.ground.position.x, cz = this.ground.position.z;
+    const key = rooms.length ? JSON.stringify([rooms.map((x) => x.points), r, cx, cz]) : "";
+    if (key === this.groundCut) return;
+    this.groundCut = key;
+    this.ground.geometry.dispose();
+    if (!rooms.length) {
+      this.ground.geometry = new CircleGeometry(1, 64);
+      return;
+    }
+    // the disc lies on its side: plan x is its x, plan z its -y
+    const ring = Array.from({ length: 64 }, (_, k) => new Vector2(Math.cos((k / 64) * Math.PI * 2), Math.sin((k / 64) * Math.PI * 2)));
+    const holes = rooms.map((x) => x.points.map(([px, pz]) => new Vector2((px - cx) / r, (cz - pz) / r)));
+    const all = [...ring, ...holes.flat()];
+    const tris = ShapeUtils.triangulateShape(ring, holes);
+    const index: number[] = [];
+    for (const [a, b, c] of tris) {
+      const turn = (all[b].x - all[a].x) * (all[c].y - all[a].y) - (all[b].y - all[a].y) * (all[c].x - all[a].x);
+      if (turn >= 0) index.push(a, b, c);
+      else index.push(a, c, b);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(new Float32Array(all.flatMap((v) => [v.x, v.y, 0])), 3));
+    g.setAttribute("normal", new BufferAttribute(new Float32Array(all.flatMap(() => [0, 0, 1])), 3));
+    g.setIndex(index);
+    this.ground.geometry = g;
   }
 
   private planBounds(floors = this.floors) {
@@ -1272,7 +1316,7 @@ export class Viewer {
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
     const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
     const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 2.5);
-    const y = f.fb.floor.elevation + f.offset + 0.3;
+    const y = f.fb.floor.elevation + f.offset + (f.fb.rooms[room]?.level ?? 0) + 0.3;
     const target = new Vector3(cx, y, cz);
     // keep the current direction, come closer
     const dir = new Vector3().subVectors(this.camera.position, this.controls.target).normalize();
@@ -1456,7 +1500,7 @@ export class Viewer {
     const draw = (info: OpeningInfo, open: number, glow: number) => {
       g.currentItem = gl.currentItem = info.item;
       // cut, door leaves and sashes settle just under the wall's cut top
-      const ws = info.wallSlot >= 0 ? info.wallSlot * 2 + WALL_TRIM : -1;
+      const ws = info.ws >= 0 ? info.ws + WALL_TRIM : -1;
       buildOpeningMoving({ g, glass: gl, pal, look: joineryLook(info.opening, pal), room: info.room, ws, glow, low: this.low }, info, open);
     };
     f.fb.doors.forEach((d, i) => draw(d, f.doorPos[i], -1));
@@ -1544,7 +1588,7 @@ export class Viewer {
         const lift = this.liftedCamera?.id === rig.id ? this.liftedCamera : null;
         const lx = rig.lens[0] + (lift?.dx ?? 0), lz = rig.lens[1] + (lift?.dz ?? 0);
         const base = f.fb.floor.elevation + f.offset;
-        const gy = base + (rig.outside ? -SLAB : 0) + 0.03;
+        const gy = base + (rig.outside ? -SLAB : levelAt(f.fb.floor, rig.lens)) + 0.03;
         const ly = base + rig.y;
         const full = rig.fov >= 359;
         const fov = (rig.fov * Math.PI) / 180;
@@ -1618,7 +1662,9 @@ export class Viewer {
             const len = Math.hypot(x1 - x0, z1 - z0);
             if (len < 1e-3) continue;
             const nx = (-(z1 - z0) / len) * half, nz = ((x1 - x0) / len) * half;
-            const q = [[x0 + nx, y, z0 + nz], [x1 + nx, y, z1 + nz], [x1 - nx, y, z1 - nz], [x0 - nx, y, z0 - nz]];
+            // on the floor of the room it went through (a few steps up or down)
+            const ly = y + levelAt(f.fb.floor, [(x0 + x1) / 2, (z0 + z1) / 2]);
+            const q = [[x0 + nx, ly, z0 + nz], [x1 + nx, ly, z1 + nz], [x1 - nx, ly, z1 - nz], [x0 - nx, ly, z0 - nz]];
             for (const v of [0, 1, 2, 0, 2, 3]) {
               tri.push(q[v][0], q[v][1], q[v][2]);
               triCol.push(c[0], c[1], c[2], a);
@@ -1676,7 +1722,9 @@ export class Viewer {
     if (rig) return [rig.lens[0], f.fb.floor.elevation + f.offset + rig.y, rig.lens[1]];
     const domain = d.entity.split(".")[0];
     const usual = d.mount === "ceiling" ? f.fb.floor.height - 0.15 : d.mount === "floor" ? 0.3 : domain === "binary_sensor" ? 2.0 : 1.2;
-    const y = f.fb.floor.elevation + f.offset + (d.y ?? usual);
+    // over its room's floor, stepped up or down; on the ceiling, which stays put
+    const level = d.mount === "ceiling" && (d.y === undefined || d.y === null) ? 0 : levelAt(f.fb.floor, [d.x, d.z]);
+    const y = f.fb.floor.elevation + f.offset + level + (d.y ?? usual);
     // a robot lined up with the plan is where it is now (in the editor, where its pin was put)
     const live = this.editMode ? null : this.live?.robotAt?.(d);
     return live ? [live[0], y, live[1]] : [d.x, y, d.z];
@@ -1822,7 +1870,8 @@ export class Viewer {
   private tagPosition(fi: number, item: Furniture): V3 {
     const f = this.floors[fi];
     const floor = f.fb.floor;
-    return [item.x, floor.elevation + f.offset + Math.max(0, groundAt(floor, [item.x, item.z])) + (item.y ?? 0) + item.h + 0.5, item.z];
+    const p: Vec2 = [item.x, item.z];
+    return [item.x, floor.elevation + f.offset + Math.max(0, groundAt(floor, p)) + levelAt(floor, p) + (item.y ?? 0) + item.h + 0.5, item.z];
   }
 
   /** Fills a reading's label: its icon and its value. Returns whether its text changed. */
@@ -1960,7 +2009,7 @@ export class Viewer {
           prio = 5e4;
         } else if (piece) {
           // just over the piece
-          v.set(piece.x, f.fb.floor.elevation + f.offset + baseHeight(piece, f.fb.floor.height) + piece.h + 0.15, piece.z);
+          v.set(piece.x, f.fb.floor.elevation + f.offset + pieceBottom(f.fb.floor, piece) + piece.h + 0.15, piece.z);
           prio = 5e4;
         } else if (reading) {
           // over the room labels around it, but under the selected room's and those with someone in
@@ -1971,7 +2020,7 @@ export class Viewer {
           v.set(b.maxX + 0.4, f.fb.floor.elevation + f.offset + 0.2, (b.minZ + b.maxZ) / 2);
         } else {
           const r = f.fb.rooms[i];
-          v.set(r.label[0], f.fb.floor.elevation + f.offset + 0.05, r.label[1]);
+          v.set(r.label[0], f.fb.floor.elevation + f.offset + r.level + 0.05, r.label[1]);
           // a room with someone in it keeps its label; in the house view people always show
           prio = this.mode === "house" ? 1e10 : (fi === this.activeFloor && i === this.selectedRoom ? 1e6 : 0) + (el.dataset.who !== undefined ? 1e5 : 0) + (r.area || 1);
         }
@@ -2033,12 +2082,15 @@ export class Viewer {
     const tx = -vx / vl;
     const tz = -vz / vl;
     const steep = (cam.y - tgt.y) / (cam.distanceTo(tgt) || 1);
+    const shown = this.floors[this.activeFloor]?.fb.floor;
     this.floors.forEach((f, fi) => {
       const active = this.mode === "floor" ? fi === this.activeFloor : fi === this.floors.length - 1 && this.walls !== "full";
+      // a split-level storey shown: the one it starts part way up would stand over its floor
+      const over = this.mode === "floor" && fi < this.activeFloor && !!shown && f.fb.floor.elevation + f.fb.floor.height > shown.elevation + 0.3;
       f.fb.layout.walls.forEach((w, i) => {
         if (i >= 128) return;
         let target = 0;
-        if (this.walls === "low" && (this.mode === "floor" ? fi === this.activeFloor : true)) target = 1;
+        if (over || (this.walls === "low" && (this.mode === "floor" ? fi === this.activeFloor : true))) target = 1;
         else if (this.walls === "smart" && active && this.mode === "floor" && steep < 0.97) {
           const cur = getCut(f.u, i);
           if (w.exterior) {
@@ -2273,7 +2325,7 @@ export class Viewer {
     const f = this.floors[fi];
     const r = f?.fb.rooms[ri];
     if (!r) return null;
-    const v = new Vector3(r.label[0], f.fb.floor.elevation + f.offset + 0.05, r.label[1]).project(this.camera);
+    const v = new Vector3(r.label[0], f.fb.floor.elevation + f.offset + r.level + 0.05, r.label[1]).project(this.camera);
     if (v.z > 1 || Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
     return [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height];
@@ -2576,7 +2628,9 @@ export class Viewer {
         return { kind: "empty", floor: fi, room: -1, entity: null, item };
       }
       if (item && this.editMode) {
-        return { kind: "furniture", floor: fi, room: this.roomAt(fi, [h.point.x, h.point.z]), entity: null, item, y: f.fb.floor.elevation + f.offset };
+        // dragged over the floor it stands on (a room's, stepped up or down)
+        const y = f.fb.floor.elevation + f.offset + levelAt(f.fb.floor, [h.point.x, h.point.z]);
+        return { kind: "furniture", floor: fi, room: this.roomAt(fi, [h.point.x, h.point.z]), entity: null, item, y };
       }
       const room = this.roomAt(fi, [h.point.x, h.point.z]);
       // the piece tapped comes along (an extension's mark on it may answer the tap)

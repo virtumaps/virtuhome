@@ -287,7 +287,7 @@ function by(w: WindowInfo, s: number, out: number, y: number): V3 {
 
 /** A strip across a window between two points of its section (out, up), facing n and its back. */
 function strip(g: Geo, w: WindowInfo, half: number, a: [number, number], b: [number, number], up: [number, number], col: V3): void {
-  const slot = w.wallSlot >= 0 ? w.wallSlot * 2 : -1;
+  const slot = w.ws;
   const n: V3 = [w.normal[0] * up[0], up[1], w.normal[1] * up[0]];
   const back: V3 = [-n[0], -n[1], -n[2]];
   const p = [by(w, -half, a[0], a[1]), by(w, half, a[0], a[1]), by(w, half, b[0], b[1]), by(w, -half, b[0], b[1])];

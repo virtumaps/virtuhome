@@ -3,6 +3,7 @@
 // walls. Doors and windows are then placed on the wall they sit in.
 import type { Floor, FreeWall, Opening, PlanSettings, Vec2 } from "./plan";
 import { add, cross, dist, dot, norm, outwardNormal, pointInPolygon, scale, sub } from "./geom";
+import { levelOf } from "./levels";
 
 /** Index of the room on one side of a wall, or OUTSIDE. */
 export const OUTSIDE = -1;
@@ -12,7 +13,10 @@ export interface PlacedOpening {
   /** Along the wall, metres from its start. */
   t0: number;
   t1: number;
-  /** Bottom and top above the floor. */
+  /**
+   * Bottom and top above the storey's floor: a window's sill over its own room's floor; a door or
+   * opening on its room's floor, or between two levels on the higher one.
+   */
   bottom: number;
   top: number;
   /** Middle of the opening on the wall's centre line. */
@@ -34,6 +38,9 @@ export interface WallSegment {
   /** Rooms (indices into floor.rooms) on side A (along +normal) and side B. */
   roomA: number;
   roomB: number;
+  /** The floor's level on side A and side B (a room stepped up or down; outside counts as 0). */
+  levelA: number;
+  levelB: number;
   exterior: boolean;
   /** How far the wall reaches past a and b to close corners with the walls meeting it there. */
   extendStart: number;
@@ -120,7 +127,7 @@ export function layoutWalls(floor: Floor, settings: PlanSettings): WallLayout {
       walls.push({
         a, b, dir: line.u, normal: line.n, length: t1 - t0,
         thickness: exterior ? settings.wall_exterior : settings.wall_interior,
-        height, roomA, roomB, exterior, extendStart: 0, extendEnd: 0, openings: [],
+        height, roomA, roomB, levelA: levelOf(floor.rooms[roomA]), levelB: levelOf(floor.rooms[roomB]), exterior, extendStart: 0, extendEnd: 0, openings: [],
       });
       current = null;
     };
@@ -164,12 +171,12 @@ function freeWall(fw: FreeWall, floor: Floor, settings: PlanSettings): WallSegme
   const normal: Vec2 = [-dir[1], dir[0]];
   const mid = scale(add(fw.a, fw.b), 0.5);
   const roomAt = (p: Vec2) => floor.rooms.findIndex((r) => pointInPolygon(p, r.points));
+  const roomA = roomAt(add(mid, scale(normal, 0.15))), roomB = roomAt(add(mid, scale(normal, -0.15)));
   return {
     a: fw.a, b: fw.b, dir, normal, length,
     thickness: fw.thickness ?? settings.wall_interior,
     height: fw.height ?? floor.height,
-    roomA: roomAt(add(mid, scale(normal, 0.15))),
-    roomB: roomAt(add(mid, scale(normal, -0.15))),
+    roomA, roomB, levelA: levelOf(floor.rooms[roomA]), levelB: levelOf(floor.rooms[roomB]),
     exterior: false, extendStart: 0, extendEnd: 0, openings: [],
   };
 }
@@ -234,7 +241,9 @@ function placeOpenings(floor: Floor, walls: WallSegment[]): Opening[] {
     }
     const half = Math.min(o.width, best.length) / 2;
     const tc = Math.max(half, Math.min(best.length - half, bestT));
-    const bottom = o.kind === "window" ? o.sill : 0;
+    const own = levelOf(room);
+    // between two rooms at different levels a door stands on the higher floor (steps go down from it)
+    const bottom = o.kind === "window" ? own + o.sill : best.exterior ? own : Math.max(best.levelA, best.levelB);
     best.openings.push({
       opening: o,
       t0: tc - half,

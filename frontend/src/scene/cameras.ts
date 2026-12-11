@@ -3,6 +3,7 @@
 // camera standing on a shelf) and a direction even when none was set, so every camera shows what
 // it sees. The viewer draws that from the lens: see Viewer.refreshCones.
 import { centroid, pointInPolygon } from "../model/geom";
+import { levelOf } from "../model/levels";
 import type { Device, Floor, Furniture, Vec2 } from "../model/plan";
 import type { WallLayout } from "../model/walls";
 import type { Part, Role } from "./furniture-lib";
@@ -86,7 +87,8 @@ export function cameraRig(floor: Floor, layout: WallLayout, d: Device): CameraRi
   const heading = d.rotation ?? (wall ? headingOf(wall.out) : room && kind === "cube" ? towards(p, centroid(room.points)) : 0);
   const aim = headingDir(heading);
   const usual = kind === "dome" ? floor.height - 0.065 : kind === "doorbell" ? 1.4 : kind === "bullet" ? 2.2 : d.mount === "floor" ? 0.1 : d.mount === "table" ? 0.85 : 1.0;
-  const y = d.y ?? usual;
+  // over its room's floor, stepped up or down; a dome hangs from the ceiling, which stays put
+  const y = (d.y ?? usual) + (kind === "dome" && (d.y === undefined || d.y === null) ? 0 : levelOf(room));
   let lens: Vec2 = p;
   if (wall && kind === "bullet") lens = [wall.at[0] + wall.out[0] * ARM + aim[0] * BODY, wall.at[1] + wall.out[1] * ARM + aim[1] * BODY];
   else if (wall) lens = [wall.at[0] + wall.out[0] * 0.034, wall.at[1] + wall.out[1] * 0.034];

@@ -41,6 +41,20 @@ export interface Room {
   /** Scenes and scripts picked for the room's sheet, shown first; and those of its area left out. */
   scenes?: string[] | null;
   hide_scenes?: string[] | null;
+  /**
+   * Its floor's height above (or below, negative) its storey's floor (m): a kitchen two steps down,
+   * a raised dining area. Unset or 0: level with the storey. The ceiling stays where it is.
+   */
+  level?: number | null;
+}
+
+/** How far a room's floor can step up or down from its storey's (m); further than that is a half storey. */
+export const MAX_LEVEL = 1.5;
+
+/** A room's floor level as saved: a number to the centimetre within MAX_LEVEL, or null. */
+export function roomLevel(v: unknown): number | null {
+  if (typeof v !== "number" || !isFinite(v)) return null;
+  return Math.round(Math.max(-MAX_LEVEL, Math.min(MAX_LEVEL, v)) * 100) / 100;
 }
 
 /**
@@ -594,7 +608,7 @@ export function normalizePlan(raw: unknown, repairs?: Repair[]): Plan {
   const floors = (p.floors ?? []).map((f) => ({
     ...f,
     ha_floor: f.ha_floor ?? null,
-    rooms: (f.rooms ?? []).map((r) => ({ ...r, area_id: r.area_id ?? null, floor: r.floor ?? "wood", wall_finish: r.wall_finish ?? "paint", ...labelOf(r) })),
+    rooms: (f.rooms ?? []).map((r) => ({ ...r, area_id: r.area_id ?? null, floor: r.floor ?? "wood", wall_finish: r.wall_finish ?? "paint", ...labelOf(r), ...(r.level !== undefined ? { level: roomLevel(r.level) } : {}) })),
     openings: (f.openings ?? []).map((o) => ({ hinge: "left" as const, swing: "in" as const, ...o })),
     furniture: (f.furniture ?? []).map(repairHeight),
     devices: (f.devices ?? []).map(normalizeDevice),

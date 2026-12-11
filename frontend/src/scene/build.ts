@@ -3,13 +3,14 @@
 // lighting and live-state code drive. Every surface is tagged with its finish ("floor:oak",
 // "ext:brick", "role:fabric"...) so the realistic look can texture it.
 import { Color, ShapeUtils, Vector2 } from "three";
-import { groundOf, type Fence, type Floor, type Furniture, type OutdoorArea, type Plan, type Vec2 } from "../model/plan";
+import { groundOf, type Fence, type Floor, type Furniture, type OutdoorArea, type Plan, type Room, type Vec2 } from "../model/plan";
 import { bounds, labelPoint, pointInPolygon, segmentDistance } from "../model/geom";
-import { layoutWalls, OUTSIDE, type WallLayout, type WallSegment } from "../model/walls";
+import { layoutWalls, OUTSIDE, type PlacedOpening, type WallLayout, type WallSegment } from "../model/walls";
+import { levelOf, lowestLevel, openingSteps, partWayUp, type StepBlock } from "../model/levels";
 import { EXTERIOR_FINISHES, FLOOR_FINISHES, parseHex, UPHOLSTERY, WALL_FINISHES, type FinishDef } from "./finishes";
 import { baseHeight, CEILING_LAMPS, FURNITURE, furnitureType, paintRoles, type Part, type Role } from "./furniture-lib";
 import { Geo, ROOM_NONE, ROOM_OUTSIDE, type V3 } from "./geo";
-import { WALL_HANG, WALL_TRIM } from "./materials";
+import { WALL_HANG, WALL_LIFT, WALL_TRIM } from "./materials";
 import { buildOpeningFixed, joineryLook, type OpeningInfo } from "./joinery";
 import { cameraPieces, cameraRig, type CameraRig } from "./cameras";
 import { deviceEntities, DEVICE_TYPES, fanBlades, FAN_LIGHTS, FAN_TYPES, FRONTS, gangsOf, GANG_TYPES } from "./devices";
@@ -56,6 +57,25 @@ export function outdoorAt(floor: Floor, p: Vec2): number {
 export function groundAt(floor: Floor, p: Vec2): number {
   const k = outdoorAt(floor, p);
   return k >= 0 && isRaised(floor.outdoor![k]) ? outdoorTop(floor, k) : -SLAB;
+}
+
+/**
+ * What stands at p rests on, from the storey's floor: its room's floor (stepped up or down), a deck
+ * or the ground in the garden, else the storey's floor.
+ */
+export function standAt(floor: Floor, p: Vec2): number {
+  for (const r of floor.rooms) if (pointInPolygon(p, r.points)) return levelOf(r);
+  return outdoorAt(floor, p) >= 0 ? groundAt(floor, p) : 0;
+}
+
+/**
+ * A piece's bottom above its storey's floor: its own height over what it stands on. A ceiling lamp
+ * hangs from the ceiling, which a room's steps don't move.
+ */
+export function pieceBottom(floor: Floor, item: Furniture): number {
+  const p: Vec2 = [item.x, item.z];
+  const hangs = CEILING_LAMPS.has(item.type) && (item.y === undefined || item.y === null);
+  return baseHeight(item, floor.height) + (hangs && floor.rooms.some((r) => pointInPolygon(p, r.points)) ? 0 : standAt(floor, p));
 }
 
 /** Lintels whose bottom is at least this high sit above any cut, so they can drop out when cut. */
@@ -112,6 +132,8 @@ export interface RoomInfo {
   area_id: string | null;
   label: Vec2;
   area: number;
+  /** Its floor above the storey's (a room stepped up or down; 0 for garden areas). */
+  level: number;
   /** Garden areas come after the rooms. */
   outdoor?: boolean;
 }
@@ -188,6 +210,8 @@ export interface FloorBuild {
   /** Cameras: where each hangs and what it sees (the viewer draws that). */
   cameras: CameraRig[];
   bounds: { minX: number; minZ: number; maxX: number; maxZ: number };
+  /** The storey's lowest floor, from its own (a room stepped down; else 0). */
+  lowest: number;
   /** The storey's roofs, in meshes of their own (the view hides them to look inside). */
   roof: Geo;
   roofGlass: Geo;
@@ -221,6 +245,57 @@ export function lin(hex: number): V3 {
 interface Look {
   surf: string;
   col: V3;
+}
+
+/** The storeys a split-level storey meets: those starting part way up it, and those it starts part way up. */
+export interface SplitLevels {
+  up: Floor[];
+  down: Floor[];
+  /** Every storey lower than it (anything that may stand under it). */
+  under: Floor[];
+  /** The ground, from its floor. */
+  ground: number;
+}
+
+/** A storey's split-level neighbours, or null in a house of whole storeys (nothing changes there). */
+export function splitLevels(plan: Plan, floorIndex: number): SplitLevels | null {
+  const floor = plan.floors[floorIndex];
+  if (!floor) return null;
+  const others = plan.floors.filter((f) => f !== floor && f.rooms.length);
+  const up = others.filter((f) => partWayUp(f, floor));
+  const down = others.filter((f) => partWayUp(floor, f));
+  if (!up.length && !down.length) return null;
+  const under = others.filter((f) => f.elevation < floor.elevation - 0.05);
+  return { up, down, under, ground: plan.floors[0].elevation - SLAB - floor.elevation };
+}
+
+/** What makes a storey's split-level walls: its neighbours' rooms, floors and heights ("" when it has none). */
+export function splitKey(plan: Plan, floorIndex: number): string {
+  const s = splitLevels(plan, floorIndex);
+  if (!s) return "";
+  const side = (f: Floor) => [f.elevation, f.height, f.rooms.map((r) => [r.points, r.wall_finish, r.wall_color])];
+  return JSON.stringify([s.up.map(side), s.down.map(side), s.under.map(side), s.ground]);
+}
+
+/** The room of one of these storeys at a point. */
+function roomIn(list: Floor[], p: Vec2): { f: Floor; r: Room } | null {
+  for (const f of list) for (const r of f.rooms) if (pointInPolygon(p, r.points)) return { f, r };
+  return null;
+}
+
+/** The inside of a room's walls. */
+function wallLook(r: Room, pal: Palette): Look {
+  const name = r.wall_finish ?? "paint";
+  const def = (WALL_FINISHES as Record<string, FinishDef>)[name] ?? WALL_FINISHES.paint;
+  // plain paint without a picked colour keeps the palette's wall colour
+  if (name === "paint" && !parseHex(r.wall_color)) return { surf: "wall:paint", col: lin(pal.wallInner) };
+  return finishLook("wall", name, def, r.wall_color, pal, false);
+}
+
+/** A room's floor: its finish's surface and colour. */
+function floorLook(r: Room, pal: Palette): Look {
+  const name = r.floor && r.floor in FLOOR_FINISHES ? r.floor : "wood";
+  return { surf: `floor:${name}`, col: lin(inPalette(pal, FLOOR_FINISHES[name].color)) };
 }
 
 /** A finish's look: the picked colour for tintable finishes, else its own. */
@@ -257,7 +332,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   const grid = opt.low ? GRID * 1.4 : GRID;
 
   const rooms: RoomInfo[] = floor.rooms.map((r, i) => ({
-    index: i, id: r.id, name: r.name, area_id: r.area_id, label: labelPoint(r.points),
+    index: i, id: r.id, name: r.name, area_id: r.area_id, label: labelPoint(r.points), level: levelOf(r),
     area: Math.abs(r.points.reduce((s, p, k) => {
       const q = r.points[(k + 1) % r.points.length];
       return s + p[0] * q[1] - q[0] * p[1];
@@ -266,7 +341,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   const outdoor = floor.outdoor ?? [];
   outdoor.forEach((o, k) => rooms.push({
     index: floor.rooms.length + k, id: o.id, name: o.name, area_id: o.area_id, label: labelPoint(o.points),
-    area: 0, outdoor: true,
+    area: 0, level: 0, outdoor: true,
   }));
   const roomAt = (p: Vec2): number => {
     for (let i = 0; i < floor.rooms.length; i++) if (pointInPolygon(p, floor.rooms[i].points)) return i;
@@ -278,13 +353,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   const extName = floor.exterior_finish ?? plan.settings.exterior_finish ?? "render";
   const extDef = (EXTERIOR_FINISHES as Record<string, FinishDef>)[extName] ?? EXTERIOR_FINISHES.render;
   const exterior = finishLook("ext", extName, extDef, floor.exterior_finish ? floor.exterior_color : plan.settings.exterior_color, pal, true);
-  const inside = floor.rooms.map((r) => {
-    const name = r.wall_finish ?? "paint";
-    const def = (WALL_FINISHES as Record<string, FinishDef>)[name] ?? WALL_FINISHES.paint;
-    // plain paint without a picked colour keeps the palette's wall colour
-    if (name === "paint" && !parseHex(r.wall_color)) return { surf: "wall:paint", col: lin(pal.wallInner) };
-    return finishLook("wall", name, def, r.wall_color, pal, false);
-  });
+  const inside = floor.rooms.map((r) => wallLook(r, pal));
   const sideLook = (room: number): Look => (room === OUTSIDE || room < 0 ? exterior : inside[room] ?? inside[0] ?? exterior);
 
   // ---------------------------------------------------------------- garden areas
@@ -306,6 +375,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     return pieces;
   };
   floor.rooms.forEach((room, ri) => {
+    const fy = y0 + levelOf(room);
     const name = room.floor && room.floor in FLOOR_FINISHES ? room.floor : "wood";
     const def: FinishDef = FLOOR_FINISHES[name];
     opaque.useSurface(`floor:${name}`);
@@ -324,7 +394,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
         for (const piece of holed ? cutWells(cell, ri) : [cell]) {
           const tris = ShapeUtils.triangulateShape(piece.map(([x, z]) => new Vector2(x, z)), []);
           // darker where the floor meets the walls: cheap contact shadow
-          const ids = piece.map(([x, z]) => opaque.vertex([x, y0, z], up, colour, ri, -1, -1, 0.8 + 0.2 * Math.min(1, edgeDist(x, z) / 0.55)));
+          const ids = piece.map(([x, z]) => opaque.vertex([x, fy, z], up, colour, ri, -1, -1, 0.8 + 0.2 * Math.min(1, edgeDist(x, z) / 0.55)));
           for (const [a, c, d] of tris) opaque.tri(ids[a], ids[c], ids[d], up);
           if (holed) kept.push(piece);
         }
@@ -334,16 +404,18 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     opaque.useSurface("slab");
     for (const piece of holed ? kept : [room.points]) {
       const under = ShapeUtils.triangulateShape(piece.map(([x, z]) => new Vector2(x, z)), []);
-      const ids = piece.map(([x, z]) => opaque.vertex([x, y0 - SLAB, z], down, lin(pal.slab), ROOM_NONE));
+      const ids = piece.map(([x, z]) => opaque.vertex([x, fy - SLAB, z], down, lin(pal.slab), ROOM_NONE));
       for (const [a, c, d] of under) opaque.tri(ids[a], ids[c], ids[d], down);
     }
   });
   // the sides of a stairwell, plastered, along its edges within the room it opens in; not where a
   // wall of the storey below stands, whose face would lie in the same place and flicker with them
   opaque.useSurface("wall:paint");
-  const below = wells.length ? layoutWalls(plan.floors[floorIndex - 1], plan.settings).walls : [];
-  const inWallBelow = (p: Vec2) => below.some((w) => segmentDistance(p, w.a, w.b).d < w.thickness / 2 + 0.02);
-  for (const { hole, room } of wells) {
+  const belowWalls = new Map<number, WallSegment[]>();
+  for (const { hole, room, from } of wells) {
+    if (!belowWalls.has(from)) belowWalls.set(from, layoutWalls(plan.floors[from], plan.settings).walls);
+    const below = belowWalls.get(from)!;
+    const inWallBelow = (p: Vec2) => below.some((w) => segmentDistance(p, w.a, w.b).d < w.thickness / 2 + 0.02);
     const cx = hole.reduce((s, p) => s + p[0], 0) / hole.length;
     const cz = hole.reduce((s, p) => s + p[1], 0) / hole.length;
     hole.forEach((a, i) => {
@@ -359,7 +431,8 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
         const mid: Vec2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
         const ri = floor.rooms.findIndex((r) => pointInPolygon(mid, r.points));
         if (ri < 0 || (room >= 0 && ri !== room) || inWallBelow(mid)) continue;
-        opaque.quad([p[0], y0 - SLAB, p[1]], [q[0], y0 - SLAB, q[1]], [q[0], y0, q[1]], [p[0], y0, p[1]], n, lin(pal.wallInner), ri);
+        const fy = y0 + levelOf(floor.rooms[ri]);
+        opaque.quad([p[0], fy - SLAB, p[1]], [q[0], fy - SLAB, q[1]], [q[0], fy, q[1]], [p[0], fy, p[1]], n, lin(pal.wallInner), ri);
       }
     });
   }
@@ -367,11 +440,45 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   // ---------------------------------------------------------------- walls
   const lowest = floorIndex === 0;
   const hasAbove = floorIndex < plan.floors.length - 1;
+  const split = splitLevels(plan, floorIndex);
+  const floorLooks = floor.rooms.map((r) => floorLook(r, pal));
   layout.walls.forEach((w, wi) => {
     const slot = wi < MAX_WALL_SLOTS ? wi : -1;
-    buildWall(opaque, glass, w, slot, y0, pal, grid, glows, windows, doors, lowest ? -SLAB : 0, hasAbove ? w.height - 0.003 : w.height, sideLook(w.roomA), sideLook(w.roomB), openingItems, opt.low);
+    // down to the lower floor beside it (outside counts as the storey's own); its cut follows the higher
+    const low = Math.min(w.levelA, w.levelB);
+    let bottom = lowest ? low - SLAB : low;
+    let top = hasAbove ? w.height - 0.003 : w.height;
+    // where its outer face's foot is darker: the storey's floor, or the ground it reaches down to
+    let foot = 0;
+    // under an upper storey's floor its faces stand back, behind the walls of the storey below
+    let skirt: number | null = lowest ? null : 0;
+    let band: WallBuild["band"] = null;
+    if (split && w.exterior) {
+      const out: Vec2 = w.roomA === OUTSIDE ? w.normal : [-w.normal[0], -w.normal[1]];
+      const mid: Vec2 = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+      const at = (d: number): Vec2 => [mid[0] + out[0] * d, mid[1] + out[1] * d];
+      const beyond = at(w.thickness / 2 + 0.1);
+      // a storey starting part way up this one beyond it: this wall stops under its floor, where its
+      // own wall (and a door or opening in it, up the stairs) carries on
+      const up = roomIn(split.up, beyond);
+      if (up) top = Math.min(top, up.f.elevation - y0 - 0.003);
+      // the storey this one starts part way up: its room is beyond the outer face, up to its ceiling
+      const down = roomIn(split.down, beyond);
+      if (down) band = { to: down.f.elevation + down.f.height - y0, look: wallLook(down.r, pal) };
+      // nothing under it: down to the ground
+      else if (split.down.length && !roomIn(split.under, at(-w.thickness / 2 - 0.1))) {
+        bottom = Math.min(bottom, split.ground);
+        foot = split.ground + SLAB;
+        skirt = null;
+      }
+    }
+    // an upper storey's outside wall reaches under its floor as far as its slab does
+    if (!lowest && w.exterior && bottom < -0.001) bottom = Math.min(bottom, low - SLAB);
+    buildWall(opaque, glass, w, y0, pal, grid, glows, windows, doors, openingItems, opt.low, floorLooks, {
+      slot, lift: Math.max(0, w.levelA, w.levelB), bottom, top, lookA: sideLook(w.roomA), lookB: sideLook(w.roomB), skirt, band, foot,
+    });
     // the slab edge of an upper storey, set back 5 mm so it hides behind the storey below when stacked
-    if (!lowest && w.exterior) slabEdge(opaque, w, y0, exterior);
+    if (!lowest && w.exterior && bottom >= -0.001) slabEdge(opaque, w, y0, exterior);
   });
 
   // portals: doors and openings between two rooms let light through
@@ -380,7 +487,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     for (const po of w.openings) {
       if (po.opening.kind === "window") continue;
       portals.push({
-        a: w.roomA, b: w.roomB, pos: [po.centre[0], y0 + 1.0, po.centre[1]], width: po.t1 - po.t0,
+        a: w.roomA, b: w.roomB, pos: [po.centre[0], y0 + po.bottom + 1.0, po.centre[1]], width: po.t1 - po.t0,
         entity: po.opening.entity ?? null, door: po.opening.kind === "door",
       });
     }
@@ -410,8 +517,8 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     const isLamp = def.category === "lights" || FAN_LIGHTS.has(item.type);
     const lampEntity = def.category === "lights" ? item.entity : item.light;
     const ceiling = CEILING_LAMPS.has(item.type);
-    const onGround = room >= floor.rooms.length;
-    const bottom = y0 + baseHeight(item, floor.height) + (onGround ? groundAt(floor, [item.x, item.z]) : 0);
+    // on its room's floor (stepped up or down), a deck or the ground
+    const bottom = y0 + pieceBottom(floor, item);
     const parts = def.build(item.w, item.d, item.h, item);
     let glow = -1;
     if (isLamp || parts.some((p) => p.glow === "screen")) {
@@ -504,7 +611,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   const all = floor.rooms.flatMap((r) => r.points);
   const fb: FloorBuild = {
     floor, items, index: floorIndex, opaque, glass, layout, rooms, glows, lamps, doors, windows, portals, screens, targets, fans, movers, cameras,
-    bounds: all.length ? bounds(all) : { minX: 0, minZ: 0, maxX: 1, maxZ: 1 },
+    bounds: all.length ? bounds(all) : { minX: 0, minZ: 0, maxX: 1, maxZ: 1 }, lowest: lowestLevel(floor),
     roof: new Geo(), roofGlass: new Geo(), roofs: [], lights, eaveLights: [], glowsBase: glows.length, itemsBase: items.length,
   };
   buildRoofs(plan, fb, pal, opt);
@@ -717,26 +824,63 @@ function slabEdge(g: Geo, w: WallSegment, y0: number, look: Look): void {
   else g.quad(P(s1, -SLAB), P(s0, -SLAB), P(s0, 0), P(s1, 0), n, look.col, ROOM_NONE);
 }
 
+/** How a wall is built: its slot, height and looks, and what a stepped room or a split level changes. */
+interface WallBuild {
+  slot: number;
+  /** How far its cut is raised: the higher floor beside it (m, 0 or more). */
+  lift: number;
+  bottom: number;
+  top: number;
+  lookA: Look;
+  lookB: Look;
+  /** Below this height its faces stand 5 mm back, behind a wall of the storey below in the same place (null: none). */
+  skirt: number | null;
+  /** Up to this height its outer face looks like a room of the storey beside it (a split-level house). */
+  band: { to: number; look: Look } | null;
+  /** Its outer face is darker towards this height (the storey's floor, or the ground). */
+  foot: number;
+}
+
+
+/** A piece of solid wall: along it from a to b, from ya up to yb. */
+interface WallPiece {
+  a: number;
+  b: number;
+  ya: number;
+  yb: number;
+  /** A lintel that drops out of sight when the wall is cut. */
+  hang: boolean;
+  /** Its top shows (not where a piece is split in two), and its underside (a lintel's). */
+  cap: boolean;
+  under: boolean;
+}
+
 function buildWall(
-  g: Geo, glass: Geo, w: WallSegment, slot: number, y0: number, pal: Palette, grid: number,
-  glows: GlowSlot[], windows: WindowInfo[], doors: DoorInfo[], bottom: number, top: number, lookA: Look, lookB: Look,
-  openingItems: Map<string, number>, low: boolean,
+  g: Geo, glass: Geo, w: WallSegment, y0: number, pal: Palette, grid: number,
+  glows: GlowSlot[], windows: WindowInfo[], doors: DoorInfo[], openingItems: Map<string, number>, low: boolean, floorLooks: Look[], wb: WallBuild,
 ): void {
   const t = w.thickness / 2;
   const s0 = -w.extendStart;
   const s1 = w.length + w.extendEnd;
-  // solid pieces: [along0, along1, y0, y1, a lintel that drops out of sight when the wall is cut]
-  const pieces: [number, number, number, number, boolean][] = [];
+  const { slot, bottom, top, lookA, lookB } = wb;
+  let pieces: WallPiece[] = [];
+  const piece = (a: number, b: number, ya: number, yb: number, hang = false, under = false) => pieces.push({ a, b, ya, yb, hang, cap: true, under });
   let cursor = s0;
   for (const po of w.openings) {
-    if (po.t0 > cursor + 0.005) pieces.push([cursor, po.t0, bottom, top, false]);
-    if (po.bottom > 0.02) pieces.push([po.t0, po.t1, bottom, po.bottom, false]);
+    if (po.t0 > cursor + 0.005) piece(cursor, po.t0, bottom, top);
+    const floorY = floorUnder(po);
+    if (po.bottom - floorY > 0.02) piece(po.t0, po.t1, bottom, po.bottom);
     // threshold under a door: just below the floors, which reach the middle of the wall
-    else if (po.t1 > po.t0) pieces.push([po.t0, po.t1, bottom, -0.005, false]);
-    if (po.top < top - 0.02) pieces.push([po.t0, po.t1, po.top, top, po.top >= HANG_ABOVE]);
+    else if (po.t1 > po.t0) piece(po.t0, po.t1, bottom, floorY - 0.005);
+    if (po.top < top - 0.02) piece(po.t0, po.t1, po.top, top, po.top >= HANG_ABOVE + wb.lift, true);
     cursor = Math.max(cursor, po.t1);
   }
-  if (s1 > cursor + 0.005) pieces.push([cursor, s1, bottom, top, false]);
+  if (s1 > cursor + 0.005) piece(cursor, s1, bottom, top);
+  // split where the faces change: under an upper storey's floor, and where a split level's band ends
+  for (const y of [wb.skirt, wb.band?.to ?? null]) {
+    if (y === null) continue;
+    pieces = pieces.flatMap((p) => (p.ya < y - 0.004 && p.yb > y + 0.004 ? [{ ...p, yb: y, cap: false }, { ...p, ya: y, under: false }] : [p]));
+  }
 
   const P = (s: number, side: number, y: number): V3 => [
     w.a[0] + w.dir[0] * s + w.normal[0] * side,
@@ -747,32 +891,44 @@ function buildWall(
   const nB: V3 = [-w.normal[0], 0, -w.normal[1]];
   const roomA = w.roomA === OUTSIDE ? ROOM_OUTSIDE : w.roomA;
   const roomB = w.roomB === OUTSIDE ? ROOM_OUTSIDE : w.roomB;
-  const wsBody = slot >= 0 ? slot * 2 : -1;
-  const wsCap = slot >= 0 ? slot * 2 + 1 : -1;
+  // the slot, and how far its cut is raised
+  const lift = Math.round(wb.lift * 100) * WALL_LIFT;
+  const wsBody = slot >= 0 ? slot * 2 + lift : -1;
+  const wsCap = slot >= 0 ? slot * 2 + 1 + lift : -1;
   const cap = lin(pal.wallCap);
   // reveals and lintels are plastered like the inside
   const inner = w.roomA === OUTSIDE ? lookB : lookA;
 
-  for (const [a, b, ya, yb, hang] of pieces) {
+  for (const p of pieces) {
+    const { a, b, ya, yb } = p;
     const len = b - a;
     const h = yb - ya;
     if (len < 0.004 || h < 0.004) continue;
     // squashed to the cut height, a lintel would lie on the door or the window frame below it
-    const ws = hang && wsBody >= 0 ? wsBody + WALL_HANG : wsBody;
-    const wsTop = hang && wsCap >= 0 ? wsCap + WALL_HANG : wsCap;
+    const ws = p.hang && wsBody >= 0 ? wsBody + WALL_HANG : wsBody;
+    const wsTop = p.hang && wsCap >= 0 ? wsCap + WALL_HANG : wsCap;
     const nu = Math.max(1, Math.round(len / grid));
     const nv = Math.max(1, Math.round(h / grid));
-    // two faces, darker towards the floor (contact shadow)
-    g.useSurface(lookA.surf);
-    contactShadow(g, () => g.quad(P(a, t, ya), P(b, t, ya), P(b, t, yb), P(a, t, yb), nA, lookA.col, roomA, ws, -1, nu, nv), y0);
-    g.useSurface(lookB.surf);
-    contactShadow(g, () => g.quad(P(b, -t, ya), P(a, -t, ya), P(a, -t, yb), P(b, -t, yb), nB, lookB.col, roomB, ws, -1, nu, nv), y0);
+    const tt = wb.skirt !== null && yb <= wb.skirt + 0.001 ? t - 0.005 : t;
+    // the outer face beside a split level's room looks like that room
+    const band = wb.band && yb <= wb.band.to + 0.001 ? wb.band : null;
+    const lA = band && w.roomA === OUTSIDE ? band.look : lookA;
+    const lB = band && w.roomB === OUTSIDE ? band.look : lookB;
+    const rA = band && w.roomA === OUTSIDE ? ROOM_NONE : roomA;
+    const rB = band && w.roomB === OUTSIDE ? ROOM_NONE : roomB;
+    // two faces, darker towards their floor (contact shadow)
+    g.useSurface(lA.surf);
+    contactShadow(g, () => g.quad(P(a, tt, ya), P(b, tt, ya), P(b, tt, yb), P(a, tt, yb), nA, lA.col, rA, ws, -1, nu, nv), y0 + (w.roomA === OUTSIDE ? wb.foot : w.levelA));
+    g.useSurface(lB.surf);
+    contactShadow(g, () => g.quad(P(b, -tt, ya), P(a, -tt, ya), P(a, -tt, yb), P(b, -tt, yb), nB, lB.col, rB, ws, -1, nu, nv), y0 + (w.roomB === OUTSIDE ? wb.foot : w.levelB));
     // top of the piece (a wall top, a window sill, or the top of a threshold)
-    g.useSurface("cap");
-    g.quad(P(a, t, yb), P(b, t, yb), P(b, -t, yb), P(a, -t, yb), [0, 1, 0], cap, ROOM_NONE, yb >= top - 0.01 ? wsTop : ws);
+    if (p.cap) {
+      g.useSurface("cap");
+      g.quad(P(a, tt, yb), P(b, tt, yb), P(b, -tt, yb), P(a, -tt, yb), [0, 1, 0], cap, ROOM_NONE, yb >= top - 0.01 ? wsTop : ws);
+    }
     g.useSurface(inner.surf);
     // underside of a lintel above an opening
-    if (ya > 0.02) g.quad(P(a, t, ya), P(a, -t, ya), P(b, -t, ya), P(b, t, ya), [0, -1, 0], inner.col, ROOM_NONE, ws, -1, 1, 1, 0.85);
+    if (p.under) g.quad(P(a, tt, ya), P(a, -tt, ya), P(b, -tt, ya), P(b, tt, ya), [0, -1, 0], inner.col, ROOM_NONE, ws, -1, 1, 1, 0.85);
     // ends: at an opening or in open space, and also where the piece reaches into the wall it meets,
     // which hides that end until the cutaway lowers it. Those sit 2 mm back, behind the other
     // wall's face, which would otherwise lie in the same plane
@@ -780,19 +936,29 @@ function buildWall(
     const dirB: V3 = [-w.dir[0], 0, -w.dir[1]];
     const ea = a > s0 + 0.001 || w.extendStart === 0 ? a : a + 0.002;
     const eb = b < s1 - 0.001 || w.extendEnd === 0 ? b : b - 0.002;
-    g.quad(P(ea, -t, ya), P(ea, t, ya), P(ea, t, yb), P(ea, -t, yb), dirB, inner.col, ROOM_NONE, ws, -1, 1, 1, 0.9);
-    g.quad(P(eb, t, ya), P(eb, -t, ya), P(eb, -t, yb), P(eb, t, yb), dirN, inner.col, ROOM_NONE, ws, -1, 1, 1, 0.9);
+    g.quad(P(ea, -tt, ya), P(ea, tt, ya), P(ea, tt, yb), P(ea, -tt, yb), dirB, inner.col, ROOM_NONE, ws, -1, 1, 1, 0.9);
+    g.quad(P(eb, tt, ya), P(eb, -tt, ya), P(eb, -tt, yb), P(eb, tt, yb), dirN, inner.col, ROOM_NONE, ws, -1, 1, 1, 0.9);
   }
 
   // frames, boards and architraves; doors and windows that move are described for the moving-parts mesh
   for (const po of w.openings) {
     const o = po.opening;
+    // between two levels: steps from the doorway down into the lower room
+    if (o.kind !== "window" && !w.exterior && w.roomA >= 0 && w.roomB >= 0) {
+      const aHigh = w.levelA > w.levelB;
+      const C = (s: number): Vec2 => [w.a[0] + w.dir[0] * s, w.a[1] + w.dir[1] * s];
+      const out: Vec2 = aHigh ? [-w.normal[0], -w.normal[1]] : w.normal;
+      const blocks = openingSteps(C(po.t0), C(po.t1), out, t, Math.max(w.levelA, w.levelB), Math.min(w.levelA, w.levelB));
+      if (blocks.length) drawSteps(g, blocks, y0 + Math.min(w.levelA, w.levelB), y0, out, w.dir, floorLooks[aHigh ? w.roomA : w.roomB], aHigh ? w.roomB : w.roomA, grid);
+    }
     if (o.kind === "passage") continue;
     const room = roomForSide(w, po.inward);
     const mid = (po.t0 + po.t1) / 2;
+    // a door's frame stands on its floor; a window counts from the storey's
+    const floorY = o.kind === "window" ? 0 : po.bottom;
     const info: DoorInfo = {
-      opening: o, wallSlot: slot, room, base: P(mid, 0, 0), along: w.dir, inward: po.inward,
-      width: po.t1 - po.t0, bottom: po.bottom, top: po.top, depth: w.thickness, ceiling: w.height,
+      opening: o, wallSlot: slot, ws: wsBody, room, base: P(mid, 0, floorY), along: w.dir, inward: po.inward,
+      width: po.t1 - po.t0, bottom: po.bottom - floorY, top: po.top - floorY, depth: w.thickness, ceiling: w.height - floorY,
       bothInside: w.roomA !== OUTSIDE && w.roomB !== OUTSIDE, item: openingItems.get(o.id) ?? -1,
     };
     let glow = -1;
@@ -808,6 +974,35 @@ function buildWall(
     buildOpeningFixed({ g, glass, pal, look: joineryLook(o, pal), room, ws: wsBody >= 0 ? wsBody + WALL_TRIM : wsBody, glow, low }, info);
     g.currentItem = glass.currentItem = -1;
   }
+}
+
+/** What an opening stands on, from the storey's floor: a window its room's floor, a door the higher floor beside it. */
+function floorUnder(po: PlacedOpening): number {
+  return po.opening.kind === "window" ? po.bottom - po.opening.sill : po.bottom;
+}
+
+/**
+ * Steps down from a doorway into the lower room: each tread in the higher room's floor, its riser
+ * and ends a shade darker, standing on the lower floor (`low`, world). Lit with the lower room.
+ */
+function drawSteps(g: Geo, blocks: StepBlock[], low: number, y0: number, out: Vec2, dir: Vec2, look: Look, room: number, grid: number): void {
+  g.useSurface(look.surf);
+  const side = look.col.map((c) => c * 0.8) as V3;
+  const front: V3 = [out[0], 0, out[1]], left: V3 = [-dir[0], 0, -dir[1]], right: V3 = [dir[0], 0, dir[1]];
+  blocks.forEach((b, k) => {
+    // far along the opening's start and end, then near them
+    const [c0, c1, c2, c3] = b.corners;
+    const y = y0 + b.top;
+    const at = (p: Vec2, yy: number): V3 => [p[0], yy, p[1]];
+    const nu = Math.max(1, Math.ceil(Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / grid));
+    g.quad(at(c3, y), at(c2, y), at(c1, y), at(c0, y), [0, 1, 0], look.col, room, -1, -1, nu, 1);
+    // the riser down to the next step (the last one's to the floor)
+    const below = k + 1 < blocks.length ? y0 + blocks[k + 1].top : low;
+    g.quad(at(c0, below), at(c1, below), at(c1, y), at(c0, y), front, side, room, -1, -1, nu, 1);
+    const [b0, b1] = b.back;
+    g.quad(at(b0, low), at(c0, low), at(c0, y), at(b0, y), left, side, room);
+    g.quad(at(c1, low), at(b1, low), at(b1, y), at(c1, y), right, side, room);
+  });
 }
 
 function roomForSide(w: WallSegment, inward: Vec2): number {
@@ -1222,32 +1417,37 @@ function area(pts: Vec2[]): number {
 export interface Stairwell {
   hole: Vec2[];
   room: number;
+  /** The storey the stairs stand on. */
+  from: number;
 }
 
 /**
- * Stairwells: where stairs from the storey below come up, the floor of the room they arrive in
- * (the landing) opens over them; a room over their lower steps keeps its floor. A little wider
- * than the stairs and longer at their foot, so their balustrade rises through it; flush with their
- * top step, where the landing begins.
+ * Stairwells: where stairs from a storey below come up, the floor of the room they arrive in (the
+ * landing) opens over them; a room over their lower steps keeps its floor. A little wider than the
+ * stairs and longer at their foot, so their balustrade rises through it; flush with their top step,
+ * where the landing begins. Stairs reach the storey whose floor (or the arriving room's, stepped up
+ * or down) their top meets: in a split-level house, not always the next one up.
  */
 export function stairwells(plan: Plan, floorIndex: number): Stairwell[] {
-  const below = plan.floors[floorIndex - 1];
   const floor = plan.floors[floorIndex];
-  if (!below || !floor) return [];
+  if (!floor) return [];
   const out: Stairwell[] = [];
-  for (const x of below.furniture) {
-    if (furnitureType(x.type).family !== "stairs") continue;
-    const top = below.elevation + baseHeight(x, below.height) + x.h;
-    if (Math.abs(top - floor.elevation) > 0.35) continue;
-    const hw = x.w / 2 + 0.04;
-    const r = (x.rotation * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-    const at = ([lx, lz]: Vec2): Vec2 => [x.x + c * lx - s * lz, x.z + s * lx + c * lz];
-    const roomAt = (p: Vec2) => floor.rooms.findIndex((rm) => pointInPolygon(p, rm.points));
-    // where you step off the top, else over the top step
-    const arrive = roomAt(at([0, -x.d / 2 - 0.25]));
-    const room = arrive >= 0 ? arrive : roomAt(at([0, -x.d / 2 + 0.1]));
-    out.push({ hole: ([[-hw, -x.d / 2], [hw, -x.d / 2], [hw, x.d / 2 + 0.04], [-hw, x.d / 2 + 0.04]] as Vec2[]).map(at), room });
-  }
+  plan.floors.forEach((below, from) => {
+    if (from >= floorIndex) return;
+    for (const x of below.furniture) {
+      if (furnitureType(x.type).family !== "stairs") continue;
+      const hw = x.w / 2 + 0.04;
+      const r = (x.rotation * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+      const at = ([lx, lz]: Vec2): Vec2 => [x.x + c * lx - s * lz, x.z + s * lx + c * lz];
+      const roomAt = (p: Vec2) => floor.rooms.findIndex((rm) => pointInPolygon(p, rm.points));
+      // where you step off the top, else over the top step
+      const arrive = roomAt(at([0, -x.d / 2 - 0.25]));
+      const room = arrive >= 0 ? arrive : roomAt(at([0, -x.d / 2 + 0.1]));
+      const top = below.elevation + pieceBottom(below, x) + x.h;
+      if (Math.abs(top - floor.elevation - levelOf(floor.rooms[room])) > 0.35) continue;
+      out.push({ hole: ([[-hw, -x.d / 2], [hw, -x.d / 2], [hw, x.d / 2 + 0.04], [-hw, x.d / 2 + 0.04]] as Vec2[]).map(at), room, from });
+    }
+  });
   return out;
 }
 

@@ -38,6 +38,8 @@ ROOM = vol.Schema(
         vol.Optional("label"): _LABEL,
         vol.Optional("scenes"): _SCENES,
         vol.Optional("hide_scenes"): _SCENES,
+        # its floor above (or below) its storey's, in metres: a room a few steps up or down
+        vol.Optional("level"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=-1.5, max=1.5))),
     },
     extra=vol.ALLOW_EXTRA,
 )
