@@ -43,6 +43,19 @@ describe("draw calls", () => {
     expect(drawCalls(normalizePlan(busy), 0).calls).toBe(drawCalls(plan, 0).calls);
   });
 
+  it("draws rooms a few steps up or down, their steps and a split-level house's storeys in no more meshes", () => {
+    const levels = normalizePlan(JSON.parse(readFileSync(new URL("./fixtures/plans/levels.json", import.meta.url), "utf8")));
+    levels.floors.forEach((_, fi) => {
+      const { calls, groups } = drawCalls(levels, fi);
+      expect(calls).toBeLessThanOrEqual(4);
+      expect(groups.every((n) => n === 0)).toBe(true);
+    });
+    // the same floor with its rooms level: as many draw calls
+    const flat = structuredClone(levels);
+    for (const r of flat.floors[0].rooms) delete r.level;
+    expect(drawCalls(levels, 0).calls).toBe(drawCalls(normalizePlan(flat), 0).calls);
+  });
+
   it(`keeps the demo house under ${DEMO_TRIANGLES.toLocaleString("en-GB")} triangles at the Tablet level`, () => {
     const triangles = plan.floors.reduce((n, _, fi) => n + drawCalls(plan, fi).triangles, 0);
     console.info(`demo house at the Tablet level: ${triangles} triangles (budget ${DEMO_TRIANGLES})`);
