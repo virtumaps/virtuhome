@@ -79,6 +79,12 @@ with or without a scanner, devices, wall tablets, FAQ and troubleshooting. It is
 | **Finishes, colours and decor** | **2D plan with measurements** |
 | ![Editing a room's look](docs/screenshots/editor.jpg) | ![The 2D plan editor](docs/screenshots/plan.jpg) |
 
+**On your phone:** a bar along the bottom in reach of your thumb, **Now** with what is going on, and
+**Leaving?** to turn off, lock and arm before you go out. Links from a notification or a home-screen
+shortcut open the room that needs you.
+
+![On a phone: the house with the bar along the bottom, Now, and Leaving? asking first](docs/screenshots/phone.jpg)
+
 ## Install
 
 1. In Home Assistant 2026.11 or later: Settings → **Marketplace**, search for **VirtuHome**, install
@@ -110,6 +116,7 @@ alarm: alarm_control_panel.home   # optional; default: the first alarm panel, "n
 chips:                 # optional: values in the top bar (default: the home's, Edit → Home → Top bar)
   - sensor.outside_temperature
   - sensor.octopus_current_rate
+phone: true            # optional: the bar along the bottom always (false: never; default: on phones held upright)
 stats: false        # frame rate and graphics level in a corner (YAML only)
 ```
 

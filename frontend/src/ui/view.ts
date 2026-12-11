@@ -6,7 +6,9 @@ import { canFollow, entityRegistry, followRenames } from "../model/links";
 import { areaOf, domainOf, moreInfo, type Hass } from "../live/hass";
 import { HassLive, heatColour, initials, solarStep, toggleEntity, type Change, type ItemMark, type ItemMarks, type RoomText, type RoomTint } from "../live/live";
 import { EnergyLive, type EnergyNow } from "../live/energy";
-import { hereText } from "../live/presence";
+import { hereText, slug } from "../live/presence";
+import { mediaText } from "../live/media";
+import { applianceText, APPLIANCE_TYPES } from "../live/appliances";
 import { readingIcon, valueText } from "../live/readings";
 import { BAND_COLOURS, BANDS, legendScale, type MapKind } from "../live/air";
 import type { ForecastHour } from "../live/warnings";
@@ -14,6 +16,7 @@ import { alarmPanels, armModes, numericCode, openSensors, panelArea, wantsCode, 
 import { lockActions, needsCode } from "../live/locks";
 import type { SceneHost } from "./room-scenes";
 import type { SearchBox } from "./search";
+import type { PhoneView } from "./phone";
 import { ICONS } from "../scene/markers";
 import { extensionFailures, extensionSources, loadExtensions, onSources, registerView, type Place, type SourceCheck, type ReplayOptions, type ReplaySession, type Tool, type ToolHandle, type ViewHandle } from "../ext/api";
 import { Viewer, type Hit, type Quality, type RealisticModule, type WallMode } from "../scene/viewer";
@@ -55,6 +58,8 @@ export interface ViewConfig {
   roof?: boolean;
   /** Values in the top bar, by entity (default: the plan's; an empty list shows none). */
   chips?: string[];
+  /** The phone layout, a bar along the bottom (default: on phones held upright; false: never). */
+  phone?: boolean;
   /** Options of extensions (e.g. Wall Tablet's popup, idle_return) live in the same config. */
   [option: string]: unknown;
   /** Saves somewhere else than the integration (dev harness). */
@@ -106,6 +111,14 @@ function roofSetting(): boolean | null {
   } catch {
     return null;
   }
+}
+
+/** What a link to VirtuHome may ask for: a room, a sheet or a device (ui/phone.ts follows it). */
+const LINK = ["room", "show", "device"];
+/** The link in the page's address, if it has one. */
+function linkAsked(): URLSearchParams | null {
+  const q = new URLSearchParams(location.search);
+  return LINK.some((k) => q.has(k)) ? q : null;
 }
 
 let realisticModule: RealisticModule | null = null;
@@ -241,6 +254,12 @@ export class VhView {
   /** What had the focus before the sheet or the small menu opened: it gets it back when they close. */
   private sheetFrom: HTMLElement | null = null;
   private popFrom: HTMLElement | null = null;
+  /** The phone layout (ui/phone.ts, fetched on a phone or for a link), and whether this screen is a phone held upright. */
+  private phone: PhoneView | null = null;
+  private phoneLoad: Promise<PhoneView | null> | null = null;
+  private phoneQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 600px) and (orientation: portrait)") : null;
+  /** A link to follow once the house shows (?room=, ?show=, ?device=). */
+  private link = linkAsked();
 
   constructor(shadow: ShadowRoot, private config: ViewConfig, private fixedPlan?: Plan) {
     const style = document.createElement("style");
@@ -433,6 +452,11 @@ export class VhView {
     });
     this.root.append(this.skyPanel.el);
     this.addSearch();
+    this.phoneQuery?.addEventListener?.("change", this.phoneMode);
+    this.phoneMode();
+    // Home Assistant moves between pages without loading one (a notification's link opens here)
+    window.addEventListener("location-changed", this.onLocation);
+    window.addEventListener("popstate", this.onLocation);
     this.skyLive.onChange = () => this.updateSky();
     // the sun moves about a quarter of a degree a minute
     this.skyTimer = window.setInterval(() => this.updateSky(), 60_000);
@@ -517,6 +541,11 @@ export class VhView {
     callEach(this.hassListeners, h);
     if (this.config.bench && !this.benched && this.started) void this.bench();
     if (!this.welcomed && this.started) this.welcome();
+    if (this.phone) {
+      this.phone.updateBadge();
+      if (this.phone.shown) this.phone.render();
+    }
+    this.followLink();
   }
 
   /** Draws a set of states: the live ones, or a replay's (plus parts to redraw anyway). */
@@ -857,6 +886,7 @@ export class VhView {
     this.alarmAsk = null;
     this.sheet.dataset.key = "";
     this.sheetList = false;
+    this.phone?.lost();
     this.markAlarm(this._hass);
     this.renderAlarm();
     this.showSheet();
@@ -1082,7 +1112,7 @@ export class VhView {
     // the rooms' labels keep clear of the chips
     const root = this.root.getBoundingClientRect();
     const keep: number[][] = [];
-    for (const el of [...this.chips.children, ...this.statusEl.children, this.alertEl]) {
+    for (const el of [...this.chips.children, ...this.statusEl.children, this.alertEl, ...(this.phone ? [this.phone.dock] : [])]) {
       const r = el.getBoundingClientRect();
       if (r.width) keep.push([r.left - root.left, r.top - root.top, r.right - root.left, r.bottom - root.top]);
     }
@@ -1205,6 +1235,7 @@ export class VhView {
     this.sheetRoom = null;
     this.sheetAlarm = false;
     this.sheetList = false;
+    this.phone?.lost();
     this.sheetEnergy = true;
     this.renderEnergy();
     this.showSheet();
@@ -1497,6 +1528,7 @@ export class VhView {
     callEach(this.planListeners, plan);
     if (this.config.bench && !this.benched && this.started) void this.bench();
     if (!this.welcomed && this.started) this.welcome();
+    this.followLink();
   }
 
   private startFloor(plan: Plan): number {
@@ -1518,6 +1550,7 @@ export class VhView {
     }
     this.applyTheme();
     this.renderChips();
+    this.phoneMode();
   }
 
   /** The editor is open: it may hold changes that aren't saved. */
@@ -1530,6 +1563,9 @@ export class VhView {
     this.subscribe();
     this.watchRobots(true);
     this.viewer.invalidate();
+    // back on the page through a link (Home Assistant kept the view while it was away)
+    this.link = linkAsked() ?? this.link;
+    this.followLink();
   }
 
   disconnect(): void {
@@ -1566,6 +1602,9 @@ export class VhView {
     window.clearInterval(this.todayTimer);
     this.barWatch?.disconnect();
     window.removeEventListener("keydown", this.onSearchKey);
+    window.removeEventListener("location-changed", this.onLocation);
+    window.removeEventListener("popstate", this.onLocation);
+    this.phoneQuery?.removeEventListener?.("change", this.phoneMode);
     this.search?.close();
     this.viewer.dispose();
   }
@@ -2093,6 +2132,7 @@ export class VhView {
       this.sheetEnergy = false;
       this.sheetAlarm = false;
       this.sheetList = false;
+      this.phone?.lost();
       window.clearInterval(this.todayTimer);
       this.sheetRoom = { floor, room };
       this.renderSheet();
@@ -2122,6 +2162,7 @@ export class VhView {
     this.sheetEnergy = false;
     this.sheetAlarm = false;
     this.sheetList = true;
+    this.phone?.lost();
     this.renderList();
     this.showSheet();
   }
@@ -2152,6 +2193,7 @@ export class VhView {
     this.sheetRoom = null;
     this.sheetEnergy = false;
     this.sheetList = false;
+    this.phone?.lost();
     if (this.sheetAlarm) {
       this.sheetAlarm = false;
       this.alarmAsk = null;
@@ -2491,6 +2533,72 @@ export class VhView {
       },
       icons: { find: svg(mdiMagnify), close: svg(mdiClose) },
     });
+  }
+
+  // ------------------------------------------------------------------ phones and links
+
+  /** The phone layout on a phone held upright (or always, or never, as the card says). */
+  private phoneMode = (): void => {
+    const on = this.config.phone === true || (this.config.phone !== false && !!this.phoneQuery?.matches);
+    if (on === this.root.classList.contains("phone")) return;
+    this.root.classList.toggle("phone", on);
+    if (on) void this.loadPhone().then(() => this.placeUnderBar());
+    else this.placeUnderBar();
+  };
+
+  private onLocation = (): void => {
+    this.link = linkAsked() ?? this.link;
+    this.followLink();
+  };
+
+  /** Follows the link in the address once the house shows (a room, a sheet or a device), and takes it out of the address. */
+  private followLink(): void {
+    if (!this.link || this.away || !this.started || !this.plan?.floors.length || !this._hass || this.editor || this.demo || this.firstRun || this.replayed) return;
+    const q = this.link;
+    this.link = null;
+    void this.loadPhone().then((phone) => phone && !this.editor && phone.follow(q));
+  }
+
+  private loadPhone(): Promise<PhoneView | null> {
+    this.phoneLoad ??= this.loadPart(() => import("./phone"), "phone").then((m) => {
+      if (!m || this.destroyed) return null;
+      m.useHelpers({ spaces, slug, mediaText, needsCode, armModes, wantsCode, numericCode, applianceText: (a) => applianceText(a), appliances: APPLIANCE_TYPES });
+      this.phone = new m.PhoneView({
+        root: this.root,
+        sheet: this.sheet,
+        tools: this.tools,
+        live: this.live,
+        hass: () => (this.replayed ? null : this._hass),
+        plan: () => this.plan,
+        people: () => this.config.people !== false,
+        alarms: (h) => this.alarmShown(h),
+        name: (id) => this.nameOf(id),
+        head: sheetHead,
+        keep: keepFocus,
+        takeSheet: () => {
+          this.closeSheet();
+          if (this.skyPanel.open) this.skyPanel.close();
+        },
+        showSheet: () => this.showSheet(),
+        closeSheet: () => this.closeSheet(),
+        openRoom: (floor, room) => this.openRoom(floor, room),
+        showFloor: (i) => this.showFloor(i),
+        showHouse: () => this.showHouse(),
+        dialog: (id) => this.dialog(id),
+        openAlarm: () => this.openAlarm(),
+        openEnergy: () => this.openEnergy(),
+        search: () => void this.openSearch(),
+        roomLine: (fi, ri) => {
+          const f = this.plan?.floors[fi];
+          const sp = f ? spaces(f)[ri] : undefined;
+          return f && sp ? this.roomWords(f, sp).filter(Boolean).join(" · ") : "";
+        },
+        toast: (text) => this.toast(text),
+      });
+      this.phone.updateBadge();
+      return this.phone;
+    });
+    return this.phoneLoad;
   }
 
   // ------------------------------------------------------------------ room sheet

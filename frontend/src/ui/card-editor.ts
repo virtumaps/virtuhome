@@ -13,6 +13,7 @@ const schema = () => [
       { name: "walls", selector: { select: { mode: "dropdown", options: [{ value: "smart", label: t("card.walls.smart") }, { value: "low", label: t("card.walls.low") }, { value: "full", label: t("card.walls.full") }] } } },
       { name: "quality", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: t("view.graphics.auto") }, { value: "low", label: t("card.quality.low") }, { value: "medium", label: tierName("medium") }, { value: "high", label: tierName("high") }, { value: "ultra", label: tierName("ultra") }] } } },
       { name: "height", selector: { number: { min: 200, max: 1600, step: 10, unit_of_measurement: "px", mode: "box" } } },
+      { name: "phone", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: t("card.phone.auto") }, { value: "on", label: t("card.phone.on") }, { value: "off", label: t("card.phone.off") }] } } },
     ],
   },
   { type: "grid", name: "", schema: [
@@ -28,7 +29,7 @@ const schema = () => [
 ];
 
 /** The options the form labels itself. */
-const OPTIONS = ["floor", "theme", "walls", "quality", "people", "height", "room_panel", "floor_chips", "fill", "alarm", "energy", "roof", "chips"] as const;
+const OPTIONS = ["floor", "theme", "walls", "quality", "people", "height", "room_panel", "floor_chips", "fill", "alarm", "energy", "roof", "chips", "phone"] as const;
 
 type Config = Record<string, unknown>;
 
@@ -65,11 +66,14 @@ export class VirtuHomeCardEditor extends HTMLElement {
     this.form!.hass = this._hass;
     this.form!.schema = [...schema(), ...cardSchemas.map((s) => s.section)];
     this.form!.computeLabel = (s: { name: string; title?: string }) => labels[s.name] ?? s.title ?? s.name;
-    this.form!.data = { ...this.config };
+    // `phone` is true or false in the card's YAML, and a choice in the form
+    const phone = this.config.phone;
+    this.form!.data = { ...this.config, phone: phone === true ? "on" : phone === false ? "off" : "auto" };
   }
 
   private changed(value: Record<string, unknown>): void {
     const next: Config = { type: "custom:virtuhome-card", ...value };
+    next.phone = value.phone === "on" ? true : value.phone === "off" ? false : undefined;
     // no values picked is the plan's own (an empty `chips: []` in YAML shows none)
     for (const k of Object.keys(next)) if (next[k] === "" || next[k] === undefined || (k === "chips" && Array.isArray(next[k]) && !(next[k] as unknown[]).length)) delete next[k];
     this.config = next;

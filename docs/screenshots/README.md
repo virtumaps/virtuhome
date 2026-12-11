@@ -19,6 +19,7 @@ makes the ones named. See [Screenshots](../DEVELOPMENT.md#screenshots) in DEVELO
 | `find-rooms.jpg` | A floor plan picture (`frontend/test/fixtures/floorplans/detached-first.png`) scaled, the rooms found and ticked, then added | Guide: Trace a floor plan picture |
 | `editor.jpg` | The living room given a herringbone floor and forest green damask wallpaper | Guide: Make it look like home; README |
 | `night.jpg` | The ground floor at night, Ultra | Guide: Sun and weather; README |
+| `phone.jpg` | A phone held upright at night: the house with the bar along the bottom, **Now**, and **Leaving?** asking before it turns off a room's lights | Guide: On a phone; README |
 | `live.jpg` | A leak in the kitchen, people in their rooms and the temperature map, Standard | README |
 | `decorations.jpg` | The house on a December evening with its Christmas lights, a tree in the front garden | Guide: Decorations |
 | `printer.jpg` | The demo's 3D printer in the utility room, 60 % through its print, its bed warm | Guide: Place your devices (By hand) |

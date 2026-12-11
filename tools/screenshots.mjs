@@ -188,6 +188,27 @@ export const SHOTS = [
   },
   { file: "night.jpg", ...WIDE, query: "theme=night&floor=0&quality=ultra", time: NIGHT },
   {
+    // a phone held upright: the house with the bar along the bottom, Now, and Leaving? asking first
+    file: "phone.jpg",
+    async make(env) {
+      const one = async (show) => {
+        const view = await open(env, { query: "theme=night&quality=medium", width: 390, height: 780, time: NIGHT });
+        const { page } = view;
+        await page.locator(".vh-dock").waitFor();
+        if (show) await page.locator('.vh-dock [data-act="now"]').click();
+        if (show === "leaving") {
+          await page.locator(".vh-sheet .actions .vh-chip").click();
+          await page.locator(".vh-sheet .vh-line > .vh-chip").first().click();
+        }
+        await settle(view);
+        const png = await capture(page);
+        await view.context.close();
+        return png;
+      };
+      return writePng(sideBySide([readPng(await one()), readPng(await one("now")), readPng(await one("leaving"))]));
+    },
+  },
+  {
     file: "live.jpg", ...WIDE, query: "theme=night&floor=0&quality=medium&leak", time: NIGHT,
     steps: (page) => page.locator('[data-act="heat"]').click(),
   },

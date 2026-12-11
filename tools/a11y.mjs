@@ -60,6 +60,20 @@ const VIEWS = [
     await p.locator('.ed-tab[data-tab="devices"]').click();
   }, ".ed-save"],
   ["a phone, by day", "theme=day&floor=0", (p) => p.setViewportSize({ width: 390, height: 780 })],
+  ["Now on a phone, at night", "theme=night", async (p) => {
+    await p.setViewportSize({ width: 390, height: 780 });
+    await p.locator('.vh-dock [data-act="now"]').click();
+  }],
+  ["Leaving? on a phone, asking first", "theme=day", async (p) => {
+    await p.setViewportSize({ width: 390, height: 780 });
+    await p.locator('.vh-dock [data-act="now"]').click();
+    await p.locator(".vh-sheet .actions .vh-chip").click();
+    await p.locator(".vh-sheet .vh-line > .vh-chip").first().click();
+  }],
+  ["More on a phone", "theme=day", async (p) => {
+    await p.setViewportSize({ width: 390, height: 780 });
+    await p.locator('.vh-dock [data-act="more"]').click();
+  }],
   ["the 2D plan", "theme=day", async (p) => {
     await p.locator(".vh-edit").click();
     await p.locator(".ed-mode").nth(1).click();
