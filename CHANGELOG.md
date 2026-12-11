@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
 ### New
 - **On a phone**: held upright, VirtuHome has a bar along the bottom, in reach of a thumb: **Now**,
