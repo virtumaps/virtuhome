@@ -10,6 +10,7 @@ import {
 import { area, bounds, labelPoint, pointInPolygon, segmentDistance } from "../model/geom";
 import { groundOf, newId, splitEdge, type Fence, type Floor, type FloorBackground, type Opening, type Plan, type Room, type Vec2 } from "../model/plan";
 import { layoutWalls } from "../model/walls";
+import { levelOf, openingSteps, stepCount } from "../model/levels";
 import { isRaised, outdoorTop, SLAB } from "../scene/build";
 import { newArea, stepBlocks, type NewAreaKind } from "../scene/areas";
 import { areaColour } from "../scene/paving";
@@ -28,6 +29,18 @@ import { t } from "../i18n/editor";
 /** What an opening of a kind is called: "Garage door". */
 export function openingName(kind: Opening["kind"]): string {
   return t(({ door: "editor.door", window: "editor.opening.window", passage: "editor.opening.opening", garage: "editor.opening.garageDoor" } as const)[kind]);
+}
+
+/** A room's floor level as the plan shows it: "−36 cm", "+18 cm". */
+export function levelCm(level: number): string {
+  const cm = Math.round(level * 100);
+  return `${cm < 0 ? "\u2212" : "+"}${Math.abs(cm)} cm`;
+}
+
+/** How many steps a room's floor is up or down: "2 steps down". */
+export function levelName(level: number): string {
+  const n = stepCount(level);
+  return n ? t(level < 0 ? "editor.room.stepsDown" : "editor.room.stepsUp", { n }) : t("editor.room.noSteps");
 }
 
 /** An opening of a kind, as a step in the undo history names it: "an opening". */
@@ -421,6 +434,16 @@ export class Plan2D {
         piece(cursor, po.t0);
         cursor = Math.max(cursor, po.t1);
         const o = po.opening;
+        // between two levels: the steps down into the lower room
+        if (o.kind !== "window" && !w.exterior && w.roomA >= 0 && w.roomB >= 0 && stepCount(w.levelA - w.levelB)) {
+          const aHigh = w.levelA > w.levelB;
+          const high = f.rooms[aHigh ? w.roomA : w.roomB], low = f.rooms[aHigh ? w.roomB : w.roomA];
+          const out: Vec2 = aHigh ? [-w.normal[0], -w.normal[1]] : w.normal;
+          const fin = (FLOOR_FINISHES as Record<string, FinishDef>)[high.floor ?? "wood"] ?? FLOOR_FINISHES.wood;
+          for (const b of openingSteps(P(po.t0, 0), P(po.t1, 0), out, t, levelOf(high), levelOf(low))) {
+            layers.fill.append(el("polygon", { points: this.pts(b.corners), class: "p2-step", fill: hexOf(fin.color), "data-kind": "room", "data-id": low.id }));
+          }
+        }
         const selOp = sel?.kind === "opening" && sel.id === o.id;
         const g = el("g", { class: `p2-op${selOp ? " sel" : ""}`, "data-kind": "opening", "data-id": o.id });
         if (o.kind === "window") {
@@ -519,7 +542,9 @@ export class Plan2D {
     for (const r of f.rooms) {
       const [lx, ly] = this.toScreen(labelPoint(r.points));
       const t = el("text", { x: lx, y: ly - 4, class: "p2-name", "text-anchor": "middle" }, r.name);
-      const a = el("text", { x: lx, y: ly + 11, class: "p2-area", "text-anchor": "middle" }, `${area(r.points).toFixed(1)} m²`);
+      // and how far up or down its floor is, if it is
+      const level = levelOf(r);
+      const a = el("text", { x: lx, y: ly + 11, class: "p2-area", "text-anchor": "middle" }, `${area(r.points).toFixed(1)} m²${Math.abs(level) >= 0.005 ? ` · ${levelCm(level)}` : ""}`);
       layers.labels.append(t, a);
     }
 
