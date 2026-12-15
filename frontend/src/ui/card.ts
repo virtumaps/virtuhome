@@ -21,6 +21,14 @@ export function inPanelView(node: Node | null): boolean {
   return false;
 }
 
+/**
+ * A card that fills the page: the screen less Home Assistant's header and what covers a phone's
+ * edges (status bar, home bar), which the view's padding keeps clear of.
+ */
+const FILL_HEIGHT =
+  "calc(100vh - var(--header-height, 56px) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px))" +
+  " - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 16px)";
+
 export class CardImpl extends ViewHost {
   private frame: HTMLElement;
   private root: ShadowRoot;
@@ -55,7 +63,7 @@ export class CardImpl extends ViewHost {
 
   private applyHeight(): void {
     const fill = this.config.fill || inPanelView(this.host);
-    this.frame.style.height = fill ? "calc(100vh - var(--header-height, 56px) - 16px)" : `${this.config.height ?? 440}px`;
+    this.frame.style.height = fill ? FILL_HEIGHT : `${this.config.height ?? 440}px`;
   }
 
   setConfig(config: CardConfig): void {

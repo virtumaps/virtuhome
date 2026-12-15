@@ -352,7 +352,7 @@ const DOCK: [PhoneSheet | "search", string, "phone.now" | "phone.rooms" | "view.
 ];
 
 export const PHONE_CSS = /* css */ `
-.vh-dock { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); display: none;
+.vh-dock { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: 8px; display: none;
   grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 24px; background: var(--vh-glass);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 4px 20px rgba(0,0,0,0.25); }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-dock { display: grid; }
@@ -363,8 +363,9 @@ export const PHONE_CSS = /* css */ `
 .vh-dock i { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
   border-radius: 9px; background: #d13438; color: #fff; font: 600 11px/18px system-ui, sans-serif; font-style: normal; }
 /* while the bar shows (not in the editor or a replay), what sat on the right is in More, and what sat at
-   the bottom sits above the bar. Extensions' panels at the bottom use the two variables (see ext/api.ts). */
-.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) { --vh-clear-bottom: calc(max(8px, env(safe-area-inset-bottom)) + 68px); --vh-clear-right: 10px; }
+   the bottom sits above the bar. Extensions' panels at the bottom use the two variables (see ext/api.ts).
+   The bar keeps to the view: the panel, a card and the demo keep the view clear of a phone's home bar. */
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) { --vh-clear-bottom: 76px; --vh-clear-right: 10px; }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-tools { display: none; }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-sheet { right: 10px; bottom: var(--vh-clear-bottom); max-height: calc(100% - var(--vh-clear-bottom) - 70px); }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-toast, .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-updated { bottom: calc(var(--vh-clear-bottom) + 8px); }

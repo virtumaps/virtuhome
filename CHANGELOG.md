@@ -10,6 +10,13 @@
   **Defrosting**. Smart Setup puts a heat pump on the ground outside its room. The demo house has one
   under the kitchen window.
 
+### Fixed
+- **On an iPhone**, the bar along the bottom (**Now**, **Rooms**, **Search**, **More**) no longer sits
+  under the phone's home bar: since Home Assistant 2026.7 the VirtuHome page ran past the bottom of
+  the screen. The page now keeps clear of the status bar, home bar and notch on every Home Assistant
+  version, upright or sideways; so does a card that fills the screen (`fill`, or in a panel view),
+  and the online demo.
+
 ## 0.23.0
 
 ### New

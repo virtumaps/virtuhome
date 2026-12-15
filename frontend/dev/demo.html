@@ -17,7 +17,8 @@
   <style>
     :root { --bar: calc(36px + env(safe-area-inset-bottom, 0px)); }
     html, body { margin: 0; height: 100%; background: #0c1220; }
-    #view { position: fixed; top: 0; left: 0; right: 0; bottom: var(--bar); }
+    /* clear of a phone's status bar and notch; the bar below keeps clear of the home bar */
+    #view { position: fixed; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); bottom: var(--bar); }
     #bar {
       position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar); box-sizing: border-box;
       padding: 0 16px env(safe-area-inset-bottom, 0px); display: flex; align-items: center; justify-content: center; gap: 12px;
