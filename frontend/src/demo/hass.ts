@@ -197,6 +197,13 @@ export function demoHass(plan: Plan, onChange: (h: Hass) => void, opts: DemoOpti
   for (const [id, device] of [["camera.doorbell", "doorbell"], ["camera.kitchen", "kitchen_camera"]]) {
     if (entities[id]) entities[id].device_id = device;
   }
+  // the heat pump outside, whose device has the heating's thermostat, its power and its flow temperature
+  devices.heat_pump = { id: "heat_pump", name: "Heat pump", model: "Monobloc 7 kW" };
+  const heats = states["climate.thermostat"]?.attributes.hvac_action === "heating";
+  put("sensor.heat_pump_power", heats ? "1.32" : "0.02", { device_class: "power", unit_of_measurement: "kW", friendly_name: "Heat pump Power" });
+  put("sensor.heat_pump_flow_temperature", heats ? "45.0" : "27.5", { device_class: "temperature", unit_of_measurement: "°C", friendly_name: "Heat pump Flow temperature" });
+  for (const id of ["sensor.heat_pump_power", "sensor.heat_pump_flow_temperature"]) entities[id] = { entity_id: id, device_id: "heat_pump" };
+  if (entities["climate.thermostat"]) entities["climate.thermostat"].device_id = "heat_pump";
   // who is in which room: Alex's phone through Bermuda, on the same device
   // as the tracker in Alex's person; Sam's watch through ESPresense's mqtt_room, found by its name
   devices.alex_phone = { id: "alex_phone", name: "Alex's phone" };

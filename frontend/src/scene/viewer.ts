@@ -9,8 +9,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { showsValue, spaces, type Device, type Floor, type Furniture, type Opening, type Plan, type Vec2 } from "../model/plan";
 import { pointInPolygon } from "../model/geom";
 import { levelAt, overlaps } from "../model/levels";
-import { addFanBlades, buildFloor, buildRoofs, clipToRect, groundAt, hasMoving, lin, outdoorAt, pieceBottom, SLAB, splitKey, stairwells, type DeviceTarget, type FloorBuild, type GlowSlot, type ItemRef, type LampInfo } from "./build";
-import { APPLIANCE_TYPES, FAN_TYPES, WATER_TYPES } from "./devices";
+import { addFanBlades, buildFloor, buildRoofs, clipToRect, groundAt, hasMoving, lin, outdoorAt, pieceBottom, SLAB, splitKey, stairwells, type DeviceTarget, type FanInfo, type FloorBuild, type GlowSlot, type ItemRef, type LampInfo } from "./build";
+import { APPLIANCE_TYPES, FAN_TYPES, UNIT_TYPES, WATER_TYPES } from "./devices";
 import { FURNITURE } from "./furniture-lib";
 import { faceInfos, type RoofFaceInfo } from "./roof-info";
 import { fromRoofFrame, planeHeight } from "./roofs";
@@ -78,8 +78,8 @@ export interface LiveSource {
   lockBadge?(o: Opening): LockBadge | null;
   /** What a TV or speaker plays now, for its label. */
   nowPlaying?(entity: string | null, tv: boolean): NowPlaying | null;
-  /** How fast a ceiling fan's blades turn (turns a second; 0 while it is off). */
-  fanTurns?(entity: string | null): number;
+  /** How fast a ceiling fan's or an outdoor unit's blades turn (turns a second; 0 while it is off). */
+  fanTurns?(f: Furniture): number;
   /** A 3D printer's print: how far it is (0..1) and whether it is done; null while it prints nothing. */
   printing?(f: Furniture): { at: number; done: boolean } | null;
 }
@@ -156,17 +156,24 @@ interface FanDraw {
   nrm: Float32Array;
 }
 
-/** Writes a fan's blades turned by `angle` about the upright through (cx, cz) into positions and normals. */
-function turnFan(pos: Float32Array | number[], nrm: Float32Array | number[] | null, d: FanDraw, cx: number, cz: number, angle: number): void {
-  const c = Math.cos(angle), s = Math.sin(angle);
+/** Writes a fan's blades turned by `angle` about its axis into positions and normals (Rodrigues' rotation). */
+function turnFan(pos: Float32Array | number[], nrm: Float32Array | number[] | null, d: FanDraw, fan: FanInfo, angle: number): void {
+  const [cx, cy, cz] = fan.at, [kx, ky, kz] = fan.axis;
+  const c = Math.cos(angle), s = Math.sin(angle), k = 1 - c;
   for (let v = 0, o = d.range[0] * 3; v < d.pos.length; v += 3, o += 3) {
-    const x = d.pos[v] - cx, z = d.pos[v + 2] - cz;
-    pos[o] = cx + c * x - s * z;
-    pos[o + 2] = cz + s * x + c * z;
+    let x = d.pos[v] - cx, y = d.pos[v + 1] - cy, z = d.pos[v + 2] - cz;
+    let along = (kx * x + ky * y + kz * z) * k;
+    pos[o] = cx + x * c + (ky * z - kz * y) * s + kx * along;
+    pos[o + 1] = cy + y * c + (kz * x - kx * z) * s + ky * along;
+    pos[o + 2] = cz + z * c + (kx * y - ky * x) * s + kz * along;
     if (!nrm) continue;
-    const nx = d.nrm[v], nz = d.nrm[v + 2];
-    nrm[o] = c * nx - s * nz;
-    nrm[o + 2] = s * nx + c * nz;
+    x = d.nrm[v];
+    y = d.nrm[v + 1];
+    z = d.nrm[v + 2];
+    along = (kx * x + ky * y + kz * z) * k;
+    nrm[o] = x * c + (ky * z - kz * y) * s + kx * along;
+    nrm[o + 1] = y * c + (kz * x - kx * z) * s + ky * along;
+    nrm[o + 2] = z * c + (kx * y - ky * x) * s + kz * along;
   }
 }
 
@@ -1513,7 +1520,7 @@ export class Viewer {
     f.fanDraw = f.fb.fans.map((fan, i) => {
       const range = addFanBlades(g, fan, pal, this.low);
       const d: FanDraw = { range, pos: new Float32Array(g.pos.slice(range[0] * 3, range[1] * 3)), nrm: new Float32Array(g.nrm.slice(range[0] * 3, range[1] * 3)) };
-      turnFan(g.pos, g.nrm, d, fan.furniture.x, fan.furniture.z, f.fanAngle[i]);
+      turnFan(g.pos, g.nrm, d, fan, f.fanAngle[i]);
       return d;
     });
     g.currentItem = -1;
@@ -1833,9 +1840,10 @@ export class Viewer {
         f.labels.push(el);
         return el;
       };
-      // hot water: its temperature over it; a washing machine: what it does, while it does something
+      // hot water: its temperature over it; a washing machine: what it does, while it does something;
+      // an outdoor unit: its flow temperature and power, when its device has sensors for them
       for (const x of f.fb.floor.furniture) {
-        if (x.entity && (WATER_TYPES.has(x.type) || APPLIANCE_TYPES.has(x.type))) this.drawPiece(small("vh-reading", x.entity, "piece", x.id), x);
+        if (x.entity && (WATER_TYPES.has(x.type) || APPLIANCE_TYPES.has(x.type) || UNIT_TYPES.has(x.type))) this.drawPiece(small("vh-reading", x.entity, "piece", x.id), x);
       }
       // smart locks on their doors' handle side, and what TVs and speakers play over them
       for (const d of f.fb.doors) if (d.opening.lock) this.drawLock(small("vh-lock", d.opening.lock, "lock", d.opening.id), d.opening);
@@ -1917,10 +1925,10 @@ export class Viewer {
     return true;
   }
 
-  /** A piece's label: hot water always shows, an appliance only while it does something. */
+  /** A piece's label: hot water always shows, an appliance or outdoor unit only while it has something to say. */
   private drawPiece(el: HTMLElement, x: Furniture): boolean {
     const r = this.live?.pieceReading?.(x) ?? null;
-    const hide = !r && APPLIANCE_TYPES.has(x.type);
+    const hide = !r && !WATER_TYPES.has(x.type);
     const changed = this.drawLabel(el, r) || el.hidden !== hide;
     el.hidden = hide;
     return changed;
@@ -1965,6 +1973,10 @@ export class Viewer {
       }
     }
     if (changed) this.positionLabels();
+    // an outdoor unit's fan starts with its power, which only its label watches
+    const turns = this.live?.fanTurns;
+    const fans = this.mode === "floor" ? this.floors[this.activeFloor]?.fb.fans : undefined;
+    if (turns && !this.pulseTimer && fans?.some((fan) => UNIT_TYPES.has(fan.furniture.type) && turns.call(this.live, fan.furniture) > 0)) this.invalidate();
   }
 
   /**
@@ -2112,9 +2124,9 @@ export class Viewer {
   }
 
   /**
-   * Turns the blades of the running ceiling fans on the floor shown, in the moving parts' mesh as it
-   * is (nothing is rebuilt); true while any turns. They hold still with reduced motion, and in the
-   * whole-house view.
+   * Turns the blades of the running ceiling fans and outdoor units on the floor shown, in the moving
+   * parts' mesh as it is (nothing is rebuilt); true while any turns. They hold still with reduced
+   * motion, and in the whole-house view.
    */
   private spinFans(dt: number): boolean {
     const turns = this.live?.fanTurns;
@@ -2126,10 +2138,10 @@ export class Viewer {
     const nrm = f.dyn.geometry.getAttribute("normal") as BufferAttribute | undefined;
     let moved = false;
     f.fb.fans.forEach((fan, i) => {
-      const t = turns.call(this.live, fan.furniture.entity ?? null);
+      const t = turns.call(this.live, fan.furniture);
       if (t <= 0 || !f.fanDraw[i]) return;
       f.fanAngle[i] = (f.fanAngle[i] + t * Math.PI * 2 * dt) % (Math.PI * 2);
-      turnFan(pos.array as Float32Array, nrm ? (nrm.array as Float32Array) : null, f.fanDraw[i], fan.furniture.x, fan.furniture.z, f.fanAngle[i]);
+      turnFan(pos.array as Float32Array, nrm ? (nrm.array as Float32Array) : null, f.fanDraw[i], fan, f.fanAngle[i]);
       moved = true;
     });
     if (moved) {

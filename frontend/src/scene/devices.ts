@@ -2,8 +2,9 @@
 // (scene/furniture-lib.ts) so they merge into the floor's mesh: wall switches and sockets with 1 to 4
 // gangs, each gang linked to an entity and lit while it is on; Wi-Fi access points that show red
 // while they are offline; ceiling fans, whose blades turn in the floor's mesh of moving parts while
-// the fan runs; air conditioners lit by their mode; radiators and underfloor heating that glow while
-// they heat; and hot water cylinders with their temperature.
+// the fan runs; air conditioners lit by their mode; heat pumps and air conditioners' outdoor units,
+// whose fan turns while they run; radiators and underfloor heating that glow while they heat; and hot
+// water cylinders with their temperature.
 import type { Furniture } from "../model/plan";
 import type { HassEntity } from "../live/hass";
 import type { FurnitureType, Part, Role } from "./furniture-lib";
@@ -19,6 +20,13 @@ export const FAN_TYPES = new Set(["fan_ceiling", "fan_ceiling_light"]);
 export const FAN_LIGHTS = new Set(["fan_ceiling_light"]);
 /** Air conditioners, lit by their climate's mode. */
 export const AC_TYPES = new Set(["ac_wall", "ac_outdoor"]);
+/**
+ * Outdoor units (a heat pump, an air conditioner's): their fan turns while they run, and a label says
+ * their flow temperature and power, or that they defrost.
+ */
+export const UNIT_TYPES = new Set(["ac_outdoor", "heat_pump"]);
+/** What an outdoor unit can be linked to. */
+export const UNIT_DOMAINS = ["climate", "water_heater", "sensor"];
 /** Radiators and underfloor heating: they glow while their thermostat, valve or switch heats. */
 export const HEAT_TYPES = new Set(["radiator", "radiator_column", "towel_rail", "underfloor_heating"]);
 /**
@@ -47,7 +55,7 @@ export const APPLIANCE_DOMAINS = ["sensor", "binary_sensor", "select", "switch"]
 /** Hot water: its temperature shows in a label over it. */
 export const WATER_TYPES = new Set(["hot_water_cylinder", "water_heater"]);
 /** Pieces a tap switches or opens as a whole, however small they are on the screen. */
-export const DEVICE_TYPES = new Set([...GANG_TYPES, ...WIFI_TYPES, ...FAN_TYPES, ...AC_TYPES, ...WATER_TYPES, "smart_speaker"]);
+export const DEVICE_TYPES = new Set([...GANG_TYPES, ...WIFI_TYPES, ...FAN_TYPES, ...AC_TYPES, ...UNIT_TYPES, ...WATER_TYPES, "smart_speaker"]);
 
 /** Smart speakers: their light ring glows softly while they play. */
 export const SPEAKER_TYPES = new Set(["smart_speaker"]);
@@ -79,6 +87,11 @@ export function linkedEntities(item: Pick<Furniture, "entity" | "gangs" | "light
 export const gangWidth = (n: number): number => Math.round((0.026 + 0.06 * Math.max(1, Math.min(MAX_GANGS, n))) * 1000) / 1000;
 
 const box = (x: number, y: number, z: number, w: number, h: number, d: number, role: Role, extra: Partial<Part> = {}): Part => ({ shape: "box", x, y, z, w, h, d, role, ...extra });
+/** The dark ring an outdoor unit's fan turns in, on its front. */
+function shroud(type: string, w: number, d: number, h: number): Part {
+  const [x, y, size, z] = unitFan(type, w, d, h);
+  return { shape: "cyl", axis: "z", x, y: y - size / 2, z: z + 0.004, w: size, h: size, d: 0.008, role: "dark", seg: 20 };
+}
 const cyl = (x: number, y: number, z: number, w: number, h: number, d: number, role: Role, extra: Partial<Part> = {}): Part => ({ shape: "cyl", x, y, z, w, h, d, role, seg: 20, ...extra });
 
 /** A plate on the wall (its back at -d/2) with a rocker, or a socket and its light, per gang. */
@@ -106,6 +119,33 @@ function plate(w: number, d: number, h: number, item: Furniture | undefined, soc
 export function fanBlades(w: number, h: number): Part[] {
   const l = w / 2 - 0.1, y = -h * 0.8;
   return [1, -1].flatMap((s) => [box(s * (0.1 + l / 2), y, 0, l, 0.012, 0.13, "wood"), box(0, y - 0.002, s * (0.1 + l / 2), 0.13, 0.012, l, "wood")]);
+}
+
+/**
+ * Where an outdoor unit's fan is on its front: its middle across (x) and up (y), its diameter, and
+ * the front's z.
+ */
+function unitFan(type: string, w: number, d: number, h: number): [number, number, number, number] {
+  const foot = type === "heat_pump" ? 0.08 : 0.06, body = h - foot;
+  const size = body * (type === "heat_pump" ? 0.84 : 0.76);
+  return [type === "heat_pump" ? -w * 0.18 : -w * 0.12, foot + body / 2, size, d / 2];
+}
+
+/**
+ * An outdoor unit's blades at rest, for the floor's moving parts, and the point (in the piece) they
+ * turn about, along its front's normal.
+ */
+export function unitBlades(type: string, w: number, d: number, h: number): { parts: Part[]; at: V3 } {
+  const [x, y, size, z] = unitFan(type, w, d, h);
+  const l = size * 0.86, b = size * 0.17;
+  return {
+    at: [x, y, z],
+    parts: [
+      box(x, y - b / 2, z + 0.012, l, b, 0.004, "metal"),
+      box(x, y - l / 2, z + 0.014, b, l, 0.004, "metal"),
+      { shape: "cyl", axis: "z", x, y: y - size * 0.11, z: z + 0.02, w: size * 0.22, h: size * 0.22, d: 0.006, role: "dark", seg: 12 },
+    ],
+  };
 }
 
 /** A fan's motor and rod, hanging from the ceiling, with a glass bowl under it when it has a light. */
@@ -175,8 +215,18 @@ export const DEVICE_FURNITURE: Record<string, FurnitureType> = {
     build: (w, d, h) => [
       box(0, 0.06, 0, w, h - 0.06, d, "white"),
       box(-w * 0.38, 0, 0, 0.05, 0.06, d * 0.9, "dark"), box(w * 0.38, 0, 0, 0.05, 0.06, d * 0.9, "dark"),
-      { shape: "cyl", axis: "z", x: -w * 0.12, y: 0.06 + (h - 0.06) * 0.12, z: d / 2 + 0.004, w: (h - 0.06) * 0.76, h: (h - 0.06) * 0.76, d: 0.008, role: "dark", seg: 20 },
+      shroud("ac_outdoor", w, d, h),
       box(w * 0.34, h * 0.55, d / 2 + 0.004, w * 0.16, h * 0.3, 0.008, "metal"),
+    ],
+  },
+  heat_pump: {
+    // a monobloc on its feet, or a split's outdoor unit: its fan on the left, a panel on the right
+    label: "furniture.heat_pump", category: "devices", family: "ac", size: [1.1, 0.42, 0.85], paint: ["white"],
+    build: (w, d, h) => [
+      box(0, 0.08, 0, w, h - 0.08, d, "white"),
+      box(-w * 0.4, 0, 0, 0.08, 0.08, d * 0.94, "dark"), box(w * 0.4, 0, 0, 0.08, 0.08, d * 0.94, "dark"),
+      shroud("heat_pump", w, d, h),
+      box(w * 0.32, 0.08 + (h - 0.08) * 0.14, d / 2 + 0.004, w * 0.24, (h - 0.08) * 0.72, 0.008, "metal"),
     ],
   },
   radiator: {
@@ -261,6 +311,31 @@ export function acMode(s: HassEntity | undefined): "cooling" | "heating" | "fan"
   const by: Record<string, "cooling" | "heating" | "fan" | "drying"> = { cooling: "cooling", heating: "heating", fan: "fan", drying: "drying", cool: "cooling", heat: "heating", fan_only: "fan", dry: "drying" };
   if (typeof a === "string") return by[a] ?? null;
   return by[s!.state] ?? null;
+}
+
+/** Above this an outdoor unit's power says it runs: its pump and controls alone draw less. */
+export const UNIT_RUNNING_WATTS = 100;
+const UNIT_RUNS = new Set(["heating", "cooling", "drying", "fan", "preheating"]);
+
+/** A power sensor's reading in watts (W or kW), or null. */
+export function watts(s: HassEntity | undefined): number | null {
+  if (gone(s)) return null;
+  const v = parseFloat(s!.state);
+  return isFinite(v) ? v * (/^kW$/i.test(String(s!.attributes.unit_of_measurement ?? "W")) ? 1000 : 1) : null;
+}
+
+/**
+ * What an outdoor unit does: "defrost" while its climate says it defrosts or its device's defrost
+ * sensor is on; "run" while its climate or water heater heats, cools, dries or blows (hvac_action), or
+ * its power is over 100 W; else nothing. An air conditioner whose climate has neither runs while on.
+ */
+export function unitState(s: HassEntity | undefined, power: HassEntity | undefined, defrost: HassEntity | undefined): "run" | "defrost" | null {
+  const a = gone(s) ? undefined : s!.attributes.hvac_action;
+  if (a === "defrosting" || (!gone(defrost) && defrost!.state === "on")) return "defrost";
+  if (typeof a === "string" && UNIT_RUNS.has(a)) return "run";
+  const w = watts(power);
+  if (w !== null) return w > UNIT_RUNNING_WATTS ? "run" : null;
+  return a === undefined && s?.entity_id.startsWith("climate.") && acMode(s) ? "run" : null;
 }
 
 /**

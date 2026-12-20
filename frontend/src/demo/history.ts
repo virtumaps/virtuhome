@@ -28,12 +28,22 @@ const NIGHT: Record<string, [string, Attrs?]> = {
   "cover.driveway_gate": ["closed"],
   "media_player.living_room_tv": ["off"],
   "climate.thermostat": ["heat", { hvac_action: "idle", current_temperature: 18.5, temperature: 17 }],
+  "sensor.heat_pump_power": ["0.02"],
+  "sensor.heat_pump_flow_temperature": ["27.5"],
 };
 
 /** The driveway gate opens (about 12 s), stays open some minutes and closes again. */
 const gate = (at: number, minutes: number): Step[] => [
   [at, "cover.driveway_gate", "opening"], [at + 0.2, "cover.driveway_gate", "open"],
   [at + minutes, "cover.driveway_gate", "closing"], [at + minutes + 0.2, "cover.driveway_gate", "closed"],
+];
+
+/** The heating comes on for some minutes: the thermostat heats, and the heat pump with it. */
+const heating = (at: number, minutes: number, from: number, to: number): Step[] => [
+  [at, "climate.thermostat", "heat", { hvac_action: "heating", current_temperature: from, temperature: to }],
+  [at, "sensor.heat_pump_power", "1.32"], [at + 6, "sensor.heat_pump_flow_temperature", "45.0"],
+  [at + minutes, "climate.thermostat", "heat", { hvac_action: "idle", current_temperature: to + 0.1, temperature: 17 }],
+  [at + minutes, "sensor.heat_pump_power", "0.02"], [at + minutes + 8, "sensor.heat_pump_flow_temperature", "27.5"],
 ];
 
 /** "on" now and "off" after some minutes. */
@@ -49,8 +59,7 @@ const SCENES: [number, Step[]][] = [
     ...pulse(5, "light.stairs", 5, "on", "off", WARM),
     ...pulse(6, "binary_sensor.hall_motion", 6),
     ...pulse(7, "binary_sensor.kitchen_camera_motion", 11),
-    [-10, "climate.thermostat", "heat", { hvac_action: "heating", current_temperature: 18.4, temperature: 20 }],
-    [65, "climate.thermostat", "heat", { hvac_action: "idle", current_temperature: 20.1, temperature: 17 }],
+    ...heating(-10, 75, 18.4, 20),
     ...pulse(25, "binary_sensor.bathroom_window", 30),
     ...pulse(40, "binary_sensor.bedroom_wardrobe", 2),
     [50, "cover.bedroom_curtains", "open", { current_position: 100 }],
@@ -102,8 +111,7 @@ const SCENES: [number, Step[]][] = [
     [1, "person.alex", "home"],
     ...pulse(2, "binary_sensor.hall_motion", 4),
     [9, "light.living_room_ceiling", "on", WARM],
-    [0, "climate.thermostat", "heat", { hvac_action: "heating", current_temperature: 18.9, temperature: 20.5 }],
-    [220, "climate.thermostat", "heat", { hvac_action: "idle", current_temperature: 20.6, temperature: 17 }],
+    ...heating(0, 220, 18.9, 20.5),
   ]],
   // after sunset
   [1085, [

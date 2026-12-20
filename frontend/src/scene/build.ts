@@ -13,7 +13,7 @@ import { Geo, ROOM_NONE, ROOM_OUTSIDE, type V3 } from "./geo";
 import { WALL_HANG, WALL_LIFT, WALL_TRIM } from "./materials";
 import { buildOpeningFixed, joineryLook, type OpeningInfo } from "./joinery";
 import { cameraPieces, cameraRig, type CameraRig } from "./cameras";
-import { deviceEntities, DEVICE_TYPES, fanBlades, FAN_LIGHTS, FAN_TYPES, FRONTS, gangsOf, GANG_TYPES } from "./devices";
+import { deviceEntities, DEVICE_TYPES, fanBlades, FAN_LIGHTS, FAN_TYPES, FRONTS, gangsOf, GANG_TYPES, unitBlades, UNIT_TYPES } from "./devices";
 import { fencePaint, fencePieces, FENCE_STYLES, type FencePiece } from "./fences";
 import { AWNING_TYPES } from "./garden";
 import { edgeOf, insetPolygon, openEdges, railingRuns, stepBlocks, turnOf } from "./areas";
@@ -167,14 +167,28 @@ export interface MoverInfo {
   furniture?: Furniture;
 }
 
-/** A ceiling fan: its blades are drawn with the floor's moving parts, turned about its middle. */
+/**
+ * A ceiling fan, or an outdoor unit's fan: its blades are drawn with the floor's moving parts, turned
+ * about its axis (upright for a ceiling fan, out of the front for an outdoor unit).
+ */
 export interface FanInfo {
   furniture: Furniture;
   /** Index into FloorBuild.items. */
   item: number;
-  /** The ceiling it hangs from (world, before the floor's offset). */
+  /** The ceiling it hangs from, or the ground it stands on (world, before the floor's offset). */
   bottom: number;
   room: number;
+  /** A point on the axis the blades turn about (world, before the floor's offset), and its direction. */
+  at: V3;
+  axis: V3;
+}
+
+/** Where a fan's blades turn: a ceiling fan about the upright through it, an outdoor unit's out of its front. */
+function fanAxis(item: Furniture, bottom: number): Pick<FanInfo, "at" | "axis"> {
+  if (!UNIT_TYPES.has(item.type)) return { at: [item.x, bottom, item.z], axis: [0, -1, 0] };
+  const [lx, ly, lz] = unitBlades(item.type, item.w, item.d, item.h).at;
+  const r = (item.rotation * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), mx = item.mirror ? -1 : 1;
+  return { at: [item.x + c * lx * mx - s * lz, bottom + ly, item.z + s * lx * mx + c * lz], axis: [-s, 0, c] };
 }
 
 /** A movable thing of the plan: a piece of furniture, or a device (a light gets a lamp model). */
@@ -537,7 +551,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     addParts(opaque, parts, item, bottom, raised, room, glow, pal, opt.low, glass);
     if (xmas && item.type === "christmas_tree") treeLights(item, bottom, lights);
     if (halloween && item.type === "pumpkin") lights.push(item.x, bottom + item.h * 0.5, item.z, -1);
-    if (FAN_TYPES.has(item.type)) fans.push({ furniture: item, item: items.length - 1, bottom, room });
+    if (FAN_TYPES.has(item.type) || UNIT_TYPES.has(item.type)) fans.push({ furniture: item, item: items.length - 1, bottom, room, ...fanAxis(item, bottom) });
     // a cupboard's door opens with its contact sensor, a printer's print grows
     if (item.entity && (FRONTS[item.type] || item.type === "printer_3d")) movers.push({ item: items.length - 1, entity: item.entity, room, bottom, furniture: item });
     if (AWNING_TYPES.has(item.type)) {
@@ -1089,12 +1103,12 @@ export function separateFaces(parts: Part[], raised = false): Part[] {
   });
 }
 
-/** A ceiling fan's blades at rest, into a mesh of moving parts; returns the range of vertices they take. */
+/** A fan's blades at rest, into a mesh of moving parts; returns the range of vertices they take. */
 export function addFanBlades(g: Geo, fan: FanInfo, pal: Palette, low: boolean): [number, number] {
   const start = g.vertexCount;
   const f = fan.furniture;
   g.currentItem = fan.item;
-  addParts(g, fanBlades(f.w, f.h), f, fan.bottom, true, fan.room, -1, pal, low);
+  addParts(g, UNIT_TYPES.has(f.type) ? unitBlades(f.type, f.w, f.d, f.h).parts : fanBlades(f.w, f.h), f, fan.bottom, true, fan.room, -1, pal, low);
   return [start, g.vertexCount];
 }
 

@@ -2,7 +2,7 @@
 import {
   mdiAccount, mdiAirConditioner, mdiAirPurifier, mdiAlert, mdiBatteryHigh, mdiBellRing, mdiBlindsHorizontal,
   mdiCctv, mdiCeilingLight, mdiCheckboxBlankCircleOutline, mdiCurtains, mdiDesktopTower, mdiDoor, mdiDoorbellVideo,
-  mdiDoorOpen, mdiFan, mdiFlash, mdiFloorLamp, mdiGamepadVariant, mdiGarage, mdiGauge, mdiLamp, mdiLaptop,
+  mdiDoorOpen, mdiFan, mdiFlash, mdiFloorLamp, mdiGamepadVariant, mdiGarage, mdiGauge, mdiHeatPump, mdiLamp, mdiLaptop,
   mdiLedStripVariant, mdiLightbulb, mdiLock, mdiLockOpenVariant, mdiMicrophone, mdiMotionSensor, mdiMotionSensorOff,
   mdiPowerPlug, mdiPowerPlugOff, mdiPrinter3d, mdiRadiator, mdiRobotVacuum, mdiRobotMower, mdiServer, mdiShieldHome, mdiShieldOff,
   mdiSmokeDetector, mdiSolarPower, mdiSpeaker, mdiTabletDashboard, mdiTelevision, mdiThermometer, mdiThermostat,
@@ -71,4 +71,5 @@ export const ICON_LIST: [string, string][] = [
   ["wind", mdiWeatherWindy],
   ["rain", mdiWeatherPouring],
   ["money", mdiCash],
+  ["heat-pump", mdiHeatPump],
 ];
