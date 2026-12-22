@@ -247,6 +247,20 @@ export const SHOTS = [
     },
   },
   {
+    // the demo's heat pump under the kitchen window, heating, beside the air conditioner's outdoor unit,
+    // with only its own label
+    file: "heat-pump.jpg", ...WIDE, query: "theme=day&floor=0&quality=medium", time: DAY,
+    async steps(page) {
+      await page.evaluate(() => {
+        const style = document.createElement("style");
+        style.textContent = '.vh-label:not([data-entity="climate.thermostat"]) { display: none !important; }';
+        document.getElementById("view").shadowRoot.append(style);
+      });
+      await houseOnly(page);
+      await look(page, [3.0, 1.7, -3.9], [1.5, 0.55, -0.55]);
+    },
+  },
+  {
     // the main bedroom's wardrobe with its first door open (its sensor said so a while ago), without
     // the labels of the rooms behind it
     file: "wardrobe.jpg", ...WIDE, query: "theme=day&floor=1&quality=medium", time: DAY,

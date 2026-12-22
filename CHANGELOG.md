@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **Heat pumps** (Add furniture and decor → **Devices** → **Heat pump**) stand outside, linked to
+  their thermostat, water heater or power sensor. Their fan turns while they run, the same for an
+  **Air conditioner outdoor unit**, and stops while they defrost. A label over them shows their flow
+  temperature and power when their device has sensors for them (**Flow 45° · 1.3 kW**), and
+  **Defrosting**. Smart Setup puts a heat pump on the ground outside its room. The demo house has one
+  under the kitchen window.
+
 ## 0.23.0
 
 ### New

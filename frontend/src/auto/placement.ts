@@ -231,6 +231,20 @@ function placeOne(c: Candidate, hass: Hass, floor: Floor, room: Room, spots: Spo
     report.placed.push(`${c.name} → ${room.name}`);
     return true;
   }
+  // a heat pump on the ground outside its room's longest outside wall (or in a corner of its garden area)
+  const pump = heatPump(hass, c);
+  if (pump) {
+    const [w, d] = FURNITURE.heat_pump.size;
+    const out = outdoor ? null : acSpot(plan, floor, room, [w, 0], d, 0.3)?.outside;
+    const at = outdoor ? spots.corner(0.6) : null;
+    const m = centroid(room.points);
+    const spot = out ?? (at && { x: at[0], z: at[1], rotation: heading(m[0] - at[0], m[1] - at[1]) });
+    if (spot) {
+      piece(out ? plan.floors[0] : floor, "heat_pump", spot, { entity: pump });
+      report.placed.push(`${c.name} → ${room.name}`);
+      return true;
+    }
+  }
   // an air conditioner (a climate that cools) high on an outside wall, its outdoor unit outside on the ground
   const modes = s?.attributes.hvac_modes;
   if (dom === "climate" && !outdoor && Array.isArray(modes) && modes.includes("cool")) {
@@ -475,13 +489,12 @@ function ceilingFan(hass: Hass, c: Candidate): boolean {
 
 /**
  * An air conditioner's spot: high on the room's longest outside wall, clear of its windows and doors,
- * and its outdoor unit on the ground outside it (on the lowest storey, when that is not indoors).
+ * and its outdoor unit on the ground outside it, `gap` off the wall (on the lowest storey, when that
+ * is not indoors). A heat pump takes only the outside one: [its width, 0], its depth.
  */
-function acSpot(plan: Plan, floor: Floor, room: Room): { inside: { x: number; z: number; rotation: number }; outside: { x: number; z: number; rotation: number } | null } | null {
+function acSpot(plan: Plan, floor: Floor, room: Room, [w, d]: number[] = FURNITURE.ac_wall.size, od = FURNITURE.ac_outdoor.size[1], gap = 0.1): { inside: { x: number; z: number; rotation: number }; outside: { x: number; z: number; rotation: number } | null } | null {
   const ri = floor.rooms.indexOf(room);
   if (ri < 0) return null;
-  const [w, d] = FURNITURE.ac_wall.size;
-  const od = FURNITURE.ac_outdoor.size[1];
   const walls = layoutWalls(floor, plan.settings).walls.filter((x) => x.exterior && (x.roomA === ri || x.roomB === ri)).sort((a, b) => b.length - a.length);
   for (const wall of walls) {
     const n: Vec2 = wall.roomA === ri ? wall.normal : [-wall.normal[0], -wall.normal[1]];
@@ -491,7 +504,7 @@ function acSpot(plan: Plan, floor: Floor, room: Room): { inside: { x: number; z:
     const at = (k: number): Vec2 => [wall.a[0] + wall.dir[0] * t + n[0] * k, wall.a[1] + wall.dir[1] * t + n[1] * k];
     const inside = at(wall.thickness / 2 + d / 2);
     if (!pointInPolygon(inside, room.points)) continue;
-    const out = at(-(wall.thickness / 2 + 0.1 + od / 2));
+    const out = at(-(wall.thickness / 2 + gap + od / 2));
     const ground = plan.floors[0];
     return {
       inside: { x: inside[0], z: inside[1], rotation: heading(n[0], n[1]) },
@@ -499,6 +512,24 @@ function acSpot(plan: Plan, floor: Floor, room: Room): { inside: { x: number; z:
     };
   }
   return null;
+}
+
+/**
+ * What a heat pump's piece links to when the device is one, by its shape rather than its make: a water
+ * heater with a heat pump mode, a compressor, defrost or leaving water sensor, or its name ("heat
+ * pump", "air source", "ASHP", "monobloc"). One that cools is an air conditioner (a split's indoor
+ * unit, as "heat pumps" are in America), unless it heats water too. Its thermostat first, else its
+ * water heater, else its power.
+ */
+function heatPump(hass: Hass, c: Candidate): string | null {
+  const ids = c.device ? Object.values(hass.entities ?? {}).filter((e) => e.device_id === c.device && !e.hidden).map((e) => e.entity_id) : c.entities;
+  const text = `${c.name} ${c.device ? hass.devices?.[c.device]?.model ?? "" : ""} ${ids.join(" ")}`.toLowerCase();
+  const water = ids.find((e) => domainOf(e) === "water_heater");
+  const modes = water ? hass.states[water]?.attributes.operation_list : null;
+  const waterSide = (Array.isArray(modes) && modes.includes("heat_pump")) || /leaving.?water|monobloc|air.?source|\bashp\b/.test(text);
+  const cools = ids.some((e) => domainOf(e) === "climate" && Array.isArray(hass.states[e]?.attributes.hvac_modes) && (hass.states[e].attributes.hvac_modes as string[]).includes("cool"));
+  if (!(waterSide || /heat.?pump|compressor|defrost/.test(text)) || (cools && !waterSide)) return null;
+  return ids.find((e) => domainOf(e) === "climate") ?? water ?? ids.find((e) => hass.states[e]?.attributes.device_class === "power") ?? null;
 }
 
 /** A switch that is a wall switch, or a plug or socket; null for anything else (a heater, a camera's switch). */

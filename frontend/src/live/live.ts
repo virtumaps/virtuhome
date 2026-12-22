@@ -10,10 +10,10 @@ import { kelvinToRgb, type LampState } from "../scene/lighting";
 import { CAR_TYPES, EV_TYPES } from "../scene/furniture-lib";
 import { holdsPost, POST_TYPES } from "../scene/bins";
 import { AWNING_TYPES } from "../scene/garden";
-import { AC_TYPES, deviceGlow, fanTurns as turnsOf, FRONTS, gangsOf, linkedEntities, GANG_TYPES, GLOW_TYPES, HEAT_TYPES, heats, waterTemperature, WATER_TYPES } from "../scene/devices";
+import { AC_TYPES, deviceGlow, fanTurns as turnsOf, FRONTS, gangsOf, linkedEntities, GANG_TYPES, GLOW_TYPES, HEAT_TYPES, heats, unitState, UNIT_TYPES, waterTemperature, WATER_TYPES, watts } from "../scene/devices";
 import { iconIndex } from "../scene/markers";
 import type { LiveSource, MarkerLook } from "../scene/viewer";
-import { fixed, type EnergyLive } from "./energy";
+import { fixed, formatPower, type EnergyLive } from "./energy";
 import { chargerEntities, type EvNow } from "./ev";
 import { areaOf, domainOf, type Hass, type HassEntity } from "./hass";
 import { roomOf, roomTrackers, slug, sourcesOf } from "./presence";
@@ -170,6 +170,8 @@ export class HassLive implements LiveSource {
   private cameraMotion = new Map<string, string[]>();
   /** Each appliance piece's entities (its device's), by the piece's id. */
   private applianceIds = new Map<string, string[]>();
+  /** Each outdoor unit's power, flow temperature and defrost sensors, found on its device (by the piece's id). */
+  private units = new Map<string, UnitSensors>();
   /** Rooms and garden areas with a car or a charger in them. */
   private evSpaces = new Map<string, Furniture[]>();
   /** The house's solar: solar panels in the plan shine with it (darker in the day look's brighter light). */
@@ -251,6 +253,7 @@ export class HassLive implements LiveSource {
     this.rooms.clear();
     this.cameraMotion.clear();
     this.applianceIds.clear();
+    this.units.clear();
     this.evSpaces.clear();
     this.presence = [];
     const set = this.plan.settings.presence;
@@ -384,6 +387,14 @@ export class HassLive implements LiveSource {
           continue;
         }
         if (f.type === "solar_panels" && f.entity && domainOf(f.entity) === "sensor") continue;
+        // an outdoor unit: its label reads its device's sensors, and its fan turns with them (a power
+        // sensor changes often: it relights nothing)
+        if (UNIT_TYPES.has(f.type) && f.entity) {
+          const u = unitSensors(hass, f.entity);
+          this.units.set(f.id, u);
+          for (const id of [f.entity, u.power, u.flow, u.defrost]) this.watch(id, "readings");
+          if (domainOf(f.entity) === "sensor") continue;
+        }
         this.watch(f.entity, "lighting", "markers");
         if (f.entity && domainOf(f.entity) === "media_player") this.watch(f.entity, "readings");
         if (GANG_TYPES.has(f.type)) for (const id of gangsOf(f)) this.watch(id, "lighting");
@@ -996,6 +1007,17 @@ export class HassLive implements LiveSource {
       const text = applianceText(this.applianceOf(f.id));
       return text ? { text, icon: f.type === "printer_3d" ? "printer-3d" : "washer" } : null;
     }
+    if (UNIT_TYPES.has(f.type)) {
+      const u = this.units.get(f.id);
+      if (!u) return null;
+      const parts: string[] = [];
+      if (this.unitNow(f) === "defrost") parts.push(t("unit.defrosting"));
+      const flow = parseFloat(this.state(u.flow)?.state ?? "");
+      if (isFinite(flow)) parts.push(t("unit.flow", { value: `${fixed(flow, 0)}°` }));
+      const w = watts(this.state(u.power));
+      if (w !== null) parts.push(formatPower(w / 1000));
+      return parts.length ? { text: parts.join(" · "), icon: f.type === "heat_pump" ? "heat-pump" : "air-conditioner" } : null;
+    }
     if (!WATER_TYPES.has(f.type)) return null;
     const w = waterTemperature(this.state(f.entity));
     return { text: (w && heatText(w.current, w.target !== null ? degrees(w.target) : null)) || "–", icon: "water" };
@@ -1015,9 +1037,16 @@ export class HassLive implements LiveSource {
     return this.hass && ids ? applianceNow(this.hass, ids) : null;
   }
 
-  /** How fast a ceiling fan's blades turn. */
-  fanTurns(entity: string | null): number {
-    return turnsOf(this.state(entity));
+  /** How fast a ceiling fan's blades turn, or an outdoor unit's while it runs. */
+  fanTurns(f: Furniture): number {
+    if (!UNIT_TYPES.has(f.type)) return turnsOf(this.state(f.entity ?? null));
+    return this.unitNow(f) === "run" ? 0.8 : 0;
+  }
+
+  /** What an outdoor unit does: runs, defrosts, or nothing. */
+  unitNow(f: Furniture): "run" | "defrost" | null {
+    const u = this.units.get(f.id);
+    return u ? unitState(this.state(f.entity ?? null), this.state(u.power), this.state(u.defrost)) : null;
   }
 
   /** The charger a car or charger of the plan is linked to (any of its entities), else the house's first. */
@@ -1112,6 +1141,32 @@ export function shownClimate(states: (HassEntity | undefined)[]): { entity: stri
 }
 
 /** "20.5° → 21°", "20.5°" while the heating is off, "→ 21°" with nothing reading the room. */
+/** An outdoor unit's sensors: its electric power, the water it sends out (flow), whether it defrosts. */
+export interface UnitSensors {
+  power: string | null;
+  flow: string | null;
+  defrost: string | null;
+}
+
+/**
+ * Finds an outdoor unit's sensors on the device of what it is linked to (or that, when it is a power
+ * sensor): by their shape and names, not their make. Power is what it draws, not the heat it gives.
+ */
+export function unitSensors(hass: Hass, entity: string): UnitSensors {
+  const ids = applianceEntities(hass, entity);
+  const name = (id: string) => `${id} ${hass.states[id]?.attributes.friendly_name ?? ""}`.toLowerCase();
+  // the linked sensor first, then those named for what is wanted; a temperature has to be named so
+  const sensor = (cls: string, want: RegExp, not: RegExp) => ids
+    .filter((id) => domainOf(id) === "sensor" && hass.states[id]?.attributes.device_class === cls && !not.test(name(id)))
+    .sort((a, b) => Number(b === entity) - Number(a === entity) || Number(!want.test(name(a))) - Number(!want.test(name(b))))
+    .find((id) => cls !== "temperature" || want.test(name(id))) ?? null;
+  return {
+    power: sensor("power", /input|consum|electric|power/, /thermal|heat.?(output|power|produced)|produced|generated|output|capacity|max/),
+    flow: sensor("temperature", /flow|leaving|outlet|supply/, /return|inlet|target|setpoint|set_point|outdoor|outside|room|tank|dhw|hot_water/),
+    defrost: ids.find((id) => domainOf(id) === "binary_sensor" && /defrost/.test(name(id))) ?? null,
+  };
+}
+
 export function heatText(current: number | null, target: string | null): string | null {
   const now = current !== null ? `${fixed(current, 1)}°` : null;
   if (!target) return now;

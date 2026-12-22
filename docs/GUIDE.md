@@ -611,6 +611,11 @@ Edit → **Home** → **Devices** → **Place devices automatically**:
 - hangs a ceiling fan on its room's ceiling (with its light, when the fan's device has one; air
   purifiers and the like stay pins), and puts an air conditioner (a thermostat that can cool) high
   on its room's outside wall, with its outdoor unit on the ground outside;
+- puts a heat pump on the ground outside its room's longest outside wall (or in a corner of its
+  garden area), linked to its thermostat: a device with a water heater that has a heat pump mode, a
+  compressor, defrost or leaving water sensor, or a name like "heat pump", "air source" or
+  "monobloc". One whose thermostat can cool is taken for an air conditioner, unless it heats water
+  too;
 - links a washing machine, dryer or dishwasher you drew to the appliance whose device is named so
   ("Washer dryer" counts as a washing machine), in its room first, rather than adding a pin;
 - puts a 3D printer (Bambu Lab, OctoPrint, PrusaLink or Moonraker) in its area's room: on a **3D
@@ -671,6 +676,19 @@ did, and how many devices are in areas without a room in the plan.
   link both to the air conditioner's thermostat. The unit's louvre shows what it does (blue cooling,
   orange heating, white fan only, green drying), and its room is tinted while it cools, heats or
   blows. Tap it for its dialog.
+- **Heat pumps and outdoor units** (Add furniture and decor → **Devices** → **Heat pump**, or **Air
+  conditioner outdoor unit**) stand outside, on the ground or on a wall bracket (raise **Above
+  floor**). **Linked to** picks its thermostat, its water heater or its power sensor; the rest of its
+  device is read too. Its fan turns while it runs: while the thermostat or water heater says it
+  heats, cools, dries or blows, or its power is over 100 W (so heating the hot water counts while the
+  heating is idle). It stops while it defrosts. A label over it shows its flow temperature and the
+  power it draws when its device has sensors for them (**Flow 45° · 1.3 kW**), and **Defrosting**.
+  The sensors are found by their kind and name, whatever the make: a temperature named flow,
+  leaving water or supply, power it draws (not the heat it gives), a binary sensor named defrost.
+  One outdoor unit can serve several indoor units: link each **Air conditioner** to its own
+  thermostat, and their rooms are tinted as above. The fan turns on the floor shown, not in the
+  whole-house view, and holds still with reduce motion on. Tap the unit for its dialog.
+  ![The demo's heat pump under the kitchen window while it heats, its flow temperature and power over it](screenshots/heat-pump.jpg)
 - **Radiators** (**Radiator**, **Column radiator**, **Towel radiator**) and **Underfloor heating**
   (a zone you size to the room): **Linked to** picks a thermostat, a radiator valve, a valve or a
   switch. They glow while it heats: a thermostat or valve that is heating, a valve that is open, a

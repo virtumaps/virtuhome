@@ -164,10 +164,11 @@ const ground: Floor = {
   ],
 };
 
-// garden lights on the ground floor (lamps on smart plugs and a Tapo bulb), and the outdoor unit of the
-// air conditioner upstairs
+// garden lights on the ground floor (lamps on smart plugs and a Tapo bulb), the outdoor unit of the
+// air conditioner upstairs, and the heat pump under the kitchen window
 ground.furniture.push(
   f("ac_outdoor", 2.55, -0.45, 180, 0.8, 0.3, 0.55, { entity: "climate.bedroom_2_air_conditioner" }),
+  f("heat_pump", 1.4, -0.65, 180, 1.1, 0.42, 0.85, { entity: "climate.thermostat" }),
   f("lamp_garden", -2.7, -9.4, 0, 0.15, 0.15, 0.6, { entity: "switch.garden_spot_lights" }),
   f("lamp_garden", 2.95, -6.55, 0, 0.15, 0.15, 0.6, { entity: "switch.deck_lights" }),
   f("lamp_garden", 3.3, -0.6, 0, 0.15, 0.15, 0.6, { entity: "switch.deck_lights" }),
