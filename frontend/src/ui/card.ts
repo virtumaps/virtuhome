@@ -3,6 +3,7 @@ import type { Hass } from "../live/hass";
 import { failedView } from "./errors";
 import { ViewHost } from "./host";
 import { VhView, type ViewConfig } from "./view";
+import type * as RoomCard from "./room-card";
 
 export interface CardConfig extends ViewConfig {
   /** Height in pixels; ignored when the card sits in a panel view or fill is true. */
@@ -24,6 +25,10 @@ export function inPanelView(node: Node | null): boolean {
 export class CardImpl extends ViewHost {
   private frame: HTMLElement;
   private root: ShadowRoot;
+  /** A room card's part (ui/room-card.ts), fetched with the first one; `partFailed`: why it couldn't be. */
+  private part: typeof RoomCard | null = null;
+  private partAsked = false;
+  private partFailed: unknown = null;
 
   constructor(host: HTMLElement, private config: CardConfig) {
     super(host);
@@ -36,7 +41,7 @@ export class CardImpl extends ViewHost {
     this.frame = document.createElement("div");
     this.frame.className = "frame";
     shadow.appendChild(this.frame);
-    this.applyHeight();
+    this.applySize();
     this.root = this.frame.attachShadow({ mode: "open" });
     this.build();
   }
@@ -45,8 +50,20 @@ export class CardImpl extends ViewHost {
     return this.root;
   }
 
+  /** A room card waits for its part, then builds as the house does. */
+  protected build(): void {
+    if (!this.config.room || this.part || this.partFailed) return super.build();
+    if (this.partAsked) return;
+    this.partAsked = true;
+    import("./room-card").then((m) => (this.part = m), (err: unknown) => (this.partFailed = err ?? new Error("room card"))).then(() => {
+      if (this.host.isConnected) this.connect();
+    });
+  }
+
   protected make(inner: ShadowRoot): VhView {
-    return new VhView(inner, this.config);
+    if (!this.config.room) return new VhView(inner, this.config);
+    if (!this.part) throw this.partFailed;
+    return new VhView(inner, this.part.roomConfig(this.config), undefined, this.part);
   }
 
   protected failure(inner: ShadowRoot, err: unknown): { hass: Hass | null } {
@@ -58,15 +75,34 @@ export class CardImpl extends ViewHost {
     this.frame.style.height = fill ? "calc(100vh - var(--header-height, 56px) - 16px)" : `${this.config.height ?? 440}px`;
   }
 
-  setConfig(config: CardConfig): void {
-    this.config = config;
+  /** A room card is as high as its room (its sheet comes under it), or as the place it is given. */
+  private applySize(): void {
     this.applyHeight();
+    const room = !!this.config.room && !this.config.fill && !inPanelView(this.host);
+    this.host.style.height = room ? "100%" : "";
+    if (room) this.frame.style.height = "100%";
+    this.frame.style.setProperty("--vh-one-height", this.config.height ? `${this.config.height}px` : null);
+  }
+
+  setConfig(config: CardConfig): void {
+    const was = this.config;
+    this.config = config;
+    this.applySize();
+    // another room, or the house instead of one, is another view
+    if (was.room || config.room) {
+      if (was.room !== config.room || was.room_sheet !== config.room_sheet || was.floor !== config.floor) {
+        this.letGo();
+        if (this.host.isConnected) this.connect();
+        return;
+      }
+      if (this.part) config = this.part.roomConfig(config);
+    }
     this.view?.setConfig(config);
   }
 
   connect(): void {
     // put back on a page, maybe in another view
-    this.applyHeight();
+    this.applySize();
     super.connect();
   }
 }

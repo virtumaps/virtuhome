@@ -14,6 +14,7 @@ import type { SkySettings } from "../live/sky";
 import type { DeckBoard, PavingMaterial, PavingPattern, RaisedWall } from "../scene/paving";
 import type { Canopy, GardenRoofing, PlanterMaterial, Planting, ShedDoor } from "../scene/garden";
 import type { WasteKind } from "../scene/bins";
+import type { WallSegment } from "./walls";
 
 export type FloorMaterial = FloorFinish;
 export type { DoorStyle, ExteriorFinish, FloorFinish, GarageStyle, JoineryFinish, RoofCovering, Upholstery, WallFinish, WindowStyle };
@@ -243,6 +244,8 @@ export interface OutdoorArea {
   steps?: AreaSteps[];
   /** A balustrade along its open edges, in a fence style; null = none. */
   railing?: FenceStyle | null;
+  /** A room card's: which edges are open, as they are beside the house (scene/room-plan.ts); never saved. */
+  open?: boolean[];
   /** What the label shows under the area's name, in order (null: nothing but a car that is here). */
   label?: LabelPart[] | null;
   /** Scenes and scripts picked for its sheet, and those of its area left out (as a room's). */
@@ -294,6 +297,8 @@ export interface Floor {
   background?: FloorBackground | null;
   /** Roofs over this storey's walls (scene/roofs.ts builds them). */
   roofs?: Roof[];
+  /** A room card's storey: its one room's walls as they are in the house (scene/room-plan.ts); never saved. */
+  cut?: WallSegment[];
 }
 
 /**

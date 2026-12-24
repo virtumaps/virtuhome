@@ -622,7 +622,8 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
       lights.push(p.x, bottom + p.h * 0.5, p.z, -1);
     }
   }
-  const all = floor.rooms.flatMap((r) => r.points);
+  // a room card may show a garden area alone
+  const all = (floor.rooms.length ? floor.rooms : floor.cut ? outdoor : []).flatMap((r) => r.points);
   const fb: FloorBuild = {
     floor, items, index: floorIndex, opaque, glass, layout, rooms, glows, lamps, doors, windows, portals, screens, targets, fans, movers, cameras,
     bounds: all.length ? bounds(all) : { minX: 0, minZ: 0, maxX: 1, maxZ: 1 }, lowest: lowestLevel(floor),
@@ -765,7 +766,7 @@ function buildArea(opaque: Geo, glass: Geo, plan: Plan, floor: Floor, o: Outdoor
   // a raised patio's slabs overhang its walls a little, as a coping does
   const lip = deck ? 0 : 0.03, lipH = deck ? 0 : 0.04;
   o.points.forEach((p, i) => {
-    if (!open[i]) return;
+    if (!open[i] && !o.open) return;
     const e = edgeOf(o.points, i, turn);
     if (e.len < 0.01) return;
     const n: V3 = [e.out[0], 0, e.out[1]];
@@ -958,12 +959,12 @@ function buildWall(
   for (const po of w.openings) {
     const o = po.opening;
     // between two levels: steps from the doorway down into the lower room
-    if (o.kind !== "window" && !w.exterior && w.roomA >= 0 && w.roomB >= 0) {
+    if (o.kind !== "window" && (w.inner || (!w.exterior && w.roomA >= 0 && w.roomB >= 0))) {
       const aHigh = w.levelA > w.levelB;
       const C = (s: number): Vec2 => [w.a[0] + w.dir[0] * s, w.a[1] + w.dir[1] * s];
       const out: Vec2 = aHigh ? [-w.normal[0], -w.normal[1]] : w.normal;
       const blocks = openingSteps(C(po.t0), C(po.t1), out, t, Math.max(w.levelA, w.levelB), Math.min(w.levelA, w.levelB));
-      if (blocks.length) drawSteps(g, blocks, y0 + Math.min(w.levelA, w.levelB), y0, out, w.dir, floorLooks[aHigh ? w.roomA : w.roomB], aHigh ? w.roomB : w.roomA, grid);
+      if (blocks.length) drawSteps(g, blocks, y0 + Math.min(w.levelA, w.levelB), y0, out, w.dir, floorLooks[aHigh ? w.roomA : w.roomB] ?? floorLooks[0], aHigh ? w.roomB : w.roomA, grid);
     }
     if (o.kind === "passage") continue;
     const room = roomForSide(w, po.inward);
@@ -973,7 +974,7 @@ function buildWall(
     const info: DoorInfo = {
       opening: o, wallSlot: slot, ws: wsBody, room, base: P(mid, 0, floorY), along: w.dir, inward: po.inward,
       width: po.t1 - po.t0, bottom: po.bottom - floorY, top: po.top - floorY, depth: w.thickness, ceiling: w.height - floorY,
-      bothInside: w.roomA !== OUTSIDE && w.roomB !== OUTSIDE, item: openingItems.get(o.id) ?? -1,
+      bothInside: w.inner || (w.roomA !== OUTSIDE && w.roomB !== OUTSIDE), item: openingItems.get(o.id) ?? -1,
     };
     let glow = -1;
     if (o.kind === "window") {
@@ -1021,7 +1022,8 @@ function drawSteps(g: Geo, blocks: StepBlock[], low: number, y0: number, out: Ve
 
 function roomForSide(w: WallSegment, inward: Vec2): number {
   const side = inward[0] * w.normal[0] + inward[1] * w.normal[1] > 0 ? w.roomA : w.roomB;
-  return side === OUTSIDE ? ROOM_OUTSIDE : side;
+  // a room card's door may open into the room next door, which isn't there: it is lit with the one shown
+  return side !== OUTSIDE ? side : w.inner ? Math.max(w.roomA, w.roomB) : ROOM_OUTSIDE;
 }
 
 /** Runs a quad builder and darkens its new vertices near the storey's floor. */

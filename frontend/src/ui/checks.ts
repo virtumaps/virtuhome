@@ -3,6 +3,7 @@
 // counts (never names or entity ids) go to the integration for the diagnostics file.
 import { linkRoomsByName } from "../auto/placement";
 import type { Hass } from "../live/hass";
+import { findCardRoom } from "../live/find-room";
 import { missingLinks } from "../model/links";
 import { t } from "../i18n";
 import type { Plan, Repair } from "../model/plan";
@@ -34,6 +35,8 @@ export interface ServerChecks {
    * starting and hasn't had the card's resource put right yet.
    */
   dashboard: { mode: string; urls?: string[]; current?: boolean; pending?: boolean };
+  /** The room cards on the dashboards: the room each asks for (and its floor), and the dashboard's name (null: the first one). */
+  room_cards?: { room: string; floor?: string | number | null; dashboard: string | null }[];
 }
 
 export interface CheckInput {
@@ -88,7 +91,14 @@ export function checkAreas(plan: Plan, hass: Hass): Check {
   return { ...check("areas", t("checks.areas.title"), found, t("checks.areas.ok"), [ids.length > 0 && "add-rooms"]), count: ids.length, areas: ids };
 }
 
-export function checkCard(server: ServerChecks | null | undefined, version: string): Check {
+/** Room cards that ask for a room the plan hasn't got, each once: "Kitchn (Tablet)". */
+export function lostRoomCards(plan: Plan, hass: Hass, cards: ServerChecks["room_cards"]): string[] {
+  if (!plan.floors.length) return [];
+  const lost = (cards ?? []).filter((c) => !findCardRoom(plan, hass, c.room, c.floor));
+  return [...new Set(lost.map((c) => (c.dashboard ? `${c.room} (${c.dashboard})` : c.room)))];
+}
+
+export function checkCard(server: ServerChecks | null | undefined, version: string, lost: string[] = []): Check {
   if (server === undefined) return check("card", t("checks.card.title"), [], t("checks.card.checking"));
   if (server === null) return check("card", t("checks.card.title"), [["note", t("checks.card.noAnswer")]], "");
   const found: [Check["level"], string][] = [];
@@ -100,6 +110,7 @@ export function checkCard(server: ServerChecks | null | undefined, version: stri
   if (known && d.mode === "storage" && !d.urls?.length) found.push(["problem", t("checks.card.noResource")]);
   else if (known && d.mode === "storage" && !d.current) found.push(["problem", t("checks.card.oldResource")]);
   else if (known && d.mode === "yaml") found.push(["note", t("checks.card.yaml")]);
+  if (lost.length) found.push(["problem", t("checks.card.lostRooms", { n: lost.length, names: lost.join(", ") })]);
   const resource = known && d.mode === "storage" && (!d.urls?.length || !d.current);
   const ok = known ? t("checks.card.ok", { version }) : t("checks.card.starting");
   return check("card", t("checks.card.title"), found, ok, [old && "reload", resource && "resource"]);
@@ -141,7 +152,7 @@ export function runChecks(i: CheckInput): Check[] {
     checkLinks(i.plan, i.hass),
     checkRooms(i.plan, i.hass),
     checkAreas(i.plan, i.hass),
-    checkCard(i.server, i.version),
+    checkCard(i.server, i.version, lostRoomCards(i.plan, i.hass, i.server?.room_cards)),
     checkGraphics(i.graphics),
     checkExtensions(i.sources, i.extensions),
     checkRepairs(i.repairs),

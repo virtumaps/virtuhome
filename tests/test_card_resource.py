@@ -139,3 +139,49 @@ def test_removing_the_integration_takes_the_resource_and_an_old_loader(tmp_path)
     asyncio.run(cr.async_unregister(hass))
     assert urls(hass) == ["/local/other-card.js"]
     assert not old.parent.exists()
+
+
+class FakeDashboard:
+    def __init__(self, config, title=None):
+        self._config = config
+        self.config = {"title": title} if title else None
+
+    async def async_load(self, force):
+        if isinstance(self._config, Exception):
+            raise self._config
+        return self._config
+
+
+def room_cards(dashboards, **wrap):
+    lovelace = SimpleNamespace(dashboards=dashboards) if not wrap else {"dashboards": dashboards}
+    return asyncio.run(cr.async_room_cards(SimpleNamespace(data={"lovelace": lovelace})))
+
+
+KITCHEN = {"type": "custom:virtuhome-card", "room": "Kitchen"}
+
+
+def test_room_cards_are_found_wherever_they_are_in_a_dashboard():
+    main = {"views": [
+        {"cards": [KITCHEN, {"type": "custom:virtuhome-card"}, {"type": "tile", "room": "not ours"}]},
+        {"sections": [{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:virtuhome-card", "room": "bath", "floor": 1}]}]}]},
+        {"cards": [{"type": "conditional", "card": {"type": "custom:virtuhome-card", "room": 7, "floor": ["odd"]}}]},
+    ]}
+    found = room_cards({None: FakeDashboard(main), "wall": FakeDashboard({"views": [{"cards": [KITCHEN]}]}, "Wall tablet")})
+    assert sorted(found, key=str) == sorted([
+        {"room": "Kitchen", "floor": None, "dashboard": None},
+        {"room": "bath", "floor": 1, "dashboard": None},
+        {"room": "7", "floor": None, "dashboard": None},
+        {"room": "Kitchen", "floor": None, "dashboard": "Wall tablet"},
+    ], key=str)
+
+
+def test_dashboards_that_cannot_be_read_are_passed_over():
+    dashboards = {None: FakeDashboard(ValueError("no config")), "a": FakeDashboard({"strategy": {"type": "home"}}), "b": FakeDashboard({"views": [{"cards": [KITCHEN]}]})}
+    assert room_cards(dashboards) == [{"room": "Kitchen", "floor": None, "dashboard": None}]
+    # Home Assistant before 2025.2 kept a dict there
+    assert room_cards(dashboards, old=True) == [{"room": "Kitchen", "floor": None, "dashboard": None}]
+
+
+def test_no_dashboards_no_room_cards():
+    assert asyncio.run(cr.async_room_cards(SimpleNamespace(data={}))) == []
+    assert room_cards(None) == []

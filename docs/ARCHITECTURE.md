@@ -72,6 +72,20 @@ What the core offers (`frontend/src/ext/api.ts`):
 - **Per-vertex extras only.** Cutaway and room tints run in the vertex shader from small uniform arrays.
 - **Tablet tier** (auto on Fire/low-memory devices): pixel ratio 1, no MSAA, coarser grids, fewer segments.
 
+## Room cards
+
+A card with `room` gets a plan with that room only (`scene/room-plan.ts`: its walls as the storey laid
+them out, the doors and windows in them, what stands in it), so building, live values and tapping work
+as for a house. What else it needs is in `ui/room-card.ts`, loaded with the first room card.
+
+Browsers keep only a few WebGL contexts (about 16, fewer on phones) and drop the oldest beyond that.
+So room cards share one renderer per graphics level (`scene/shared-renderer.ts`): each card's `Viewer`
+still decides when it needs a frame, draws it in the shared buffer and copies it to its own 2D canvas.
+A card that isn't drawing costs nothing, and the renderer goes with the last card. A card with the
+whole house keeps a renderer of its own, which is faster for turning it. A look that shares a renderer
+sets what it needs of it (tone mapping, shadows, the weather's uniforms) before each frame.
+`scene/room-camera.ts` works out where the camera stands from the room's outline and walls.
+
 ## Looks and graphics levels
 
 `scene/tier.ts` decides the level per device (Tablet, Standard, Realistic, Ultra). Tablet and Standard

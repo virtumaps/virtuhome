@@ -42,6 +42,8 @@ export interface WallSegment {
   levelA: number;
   levelB: number;
   exterior: boolean;
+  /** A room card's: a wall between two rooms in the house, one of them left out (scene/room-plan.ts). */
+  inner?: boolean;
   /** How far the wall reaches past a and b to close corners with the walls meeting it there. */
   extendStart: number;
   extendEnd: number;
@@ -75,6 +77,7 @@ const OFFSET_TOL = 0.03; // m
 const SNAP = 0.01; // m
 
 export function layoutWalls(floor: Floor, settings: PlanSettings): WallLayout {
+  if (floor.cut) return { walls: floor.cut, orphans: [] };
   const lines: Line[] = [];
 
   const lineFor = (a: Vec2, b: Vec2): { line: Line; flip: boolean } | null => {
@@ -186,7 +189,7 @@ function freeWall(fw: FreeWall, floor: Floor, settings: PlanSettings): WallSegme
  * Where the same line carries on (a wall split where another meets it), the two parts just meet:
  * reaching into each other, their faces would overlap and flicker.
  */
-function closeCorners(walls: WallSegment[]): void {
+export function closeCorners(walls: WallSegment[]): void {
   const reach = (w: WallSegment, p: Vec2): number => {
     const carriesOn = walls.some((o) => o !== w && Math.abs(cross(o.dir, w.dir)) < 0.2
       && Math.abs(dot(sub(p, o.a), o.normal)) < 0.02 && (dist(p, o.a) < 0.02 || dist(p, o.b) < 0.02));
