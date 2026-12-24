@@ -117,6 +117,8 @@ chips:                 # optional: values in the top bar (default: the home's, E
   - sensor.outside_temperature
   - sensor.octopus_current_rate
 phone: true            # optional: the bar along the bottom always (false: never; default: on phones held upright)
+room: kitchen          # optional: show only this room (name, id or Home Assistant area)
+room_sheet: true       # with room: its scenes and controls always under it
 stats: false        # frame rate and graphics level in a corner (YAML only)
 ```
 

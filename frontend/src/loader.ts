@@ -86,11 +86,12 @@ class VirtuHomeCard extends LazyElement {
   }
 
   getCardSize(): number {
-    return 8;
+    return this.config.room ? 5 : 8;
   }
 
   getGridOptions() {
-    return { columns: 12, rows: 8, min_rows: 4, min_columns: 6 };
+    // a room card is as high as its room and sheet need
+    return this.config.room ? { columns: 6, rows: "auto", min_rows: 3, min_columns: 4 } : { columns: 12, rows: 8, min_rows: 4, min_columns: 6 };
   }
 
   static getStubConfig() {

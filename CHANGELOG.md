@@ -9,6 +9,11 @@
   temperature and power when their device has sensors for them (**Flow 45° · 1.3 kW**), and
   **Defrosting**. Smart Setup puts a heat pump on the ground outside its room. The demo house has one
   under the kitchen window.
+- **Room cards**: a dashboard card can show one room on its own, close up, with its devices to tap
+  (the card's visual editor → **Show one room**, or `room: kitchen`). Pick a room or a garden area
+  there, and the card still finds it after it is renamed. **Its scenes and controls under it** (`room_sheet`)
+  keeps the room's sheet under it. Many room cards fit on one page, on a wall tablet too. A card whose
+  room has gone says so, and **Check my setup** lists it.
 - **Feet and inches**: the 2D plan's measurements, room areas (ft²) and every box for a length can
   be in feet and inches, to the nearest half inch. A home uses Home Assistant's units until you pick
   **Metric** or **Imperial** in Edit → **Home** → **Units**. Every box takes `11'4"`, `11' 4 1/2"`,

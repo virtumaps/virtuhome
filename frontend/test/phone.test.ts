@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { normalizePlan, spaces } from "../src/model/plan";
 import type { Hass, HassEntity } from "../src/live/hass";
-import { slug } from "../src/live/presence";
+import { findRoom } from "../src/live/find-room";
 import { mediaText } from "../src/live/media";
 import { needsCode } from "../src/live/locks";
 import { armModes, numericCode, wantsCode } from "../src/live/alarm";
 import { applianceText, APPLIANCE_TYPES } from "../src/live/appliances";
-import { findRoom, leavingLines, nowLines, openNow, useHelpers, type HomeNow } from "../src/ui/phone";
+import { leavingLines, nowLines, openNow, useHelpers, type HomeNow } from "../src/ui/phone";
 
 const square = (x: number): [number, number][] => [[x, 0], [x + 4, 0], [x + 4, 4], [x, 4]];
 const plan = normalizePlan({
@@ -53,7 +53,7 @@ function home(states: HassEntity[], more: Partial<HomeNow> = {}): HomeNow {
   };
 }
 
-beforeAll(() => useHelpers({ spaces, slug, mediaText, needsCode, armModes, wantsCode, numericCode, applianceText: (a) => applianceText(a), appliances: APPLIANCE_TYPES }));
+beforeAll(() => useHelpers({ spaces, findRoom, mediaText, needsCode, armModes, wantsCode, numericCode, applianceText: (a) => applianceText(a), appliances: APPLIANCE_TYPES }));
 
 describe("the phone layout's Now", () => {
   it("counts doors, windows, garage doors and gates that are open, and nothing else", () => {

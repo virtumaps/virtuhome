@@ -26,6 +26,8 @@ import { floorUniforms, getCut, glassMaterial, opaqueMaterial, setCut, setTint, 
 import { DAY, NIGHT, paletteFor, type Palette } from "./palette";
 import { afterglow, duskColours } from "./dusk";
 import type { RealisticLook } from "./realistic";
+import type { Lease } from "./shared-renderer";
+import type { RoomCamera } from "./room-camera";
 import type { Moving } from "./covers";
 import type { HassEntity } from "../live/hass";
 import type { Tier, TierSetting } from "./tier";
@@ -105,6 +107,12 @@ export interface Hit {
 }
 
 export type DragPhase = "start" | "move" | "end";
+
+/** What a room card's view brings (ui/room-card.ts, loaded with the first one): the renderer it shares and its camera. */
+export interface RoomParts {
+  lease: typeof import("./shared-renderer").lease;
+  RoomCamera: typeof import("./room-camera").RoomCamera;
+}
 
 interface FloorView {
   fb: FloorBuild;
@@ -193,6 +201,12 @@ const EXPLODE_GAP = 2.2;
 
 export class Viewer {
   renderer: WebGLRenderer;
+  /** What shows on the page: the renderer's canvas, or a room card's own. */
+  private canvas!: HTMLCanvasElement;
+  /** A room card: its share of the renderer, and its camera. */
+  private lease: Lease | null = null;
+  private room: RoomCamera | null = null;
+  private roomParts: RoomParts | null;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(38, 1, 0.1, 400);
   readonly controls: OrbitControls;
@@ -305,8 +319,9 @@ export class Viewer {
   /** Whether each label shows, and since when (ms). */
   private labelShown = new WeakMap<HTMLElement, { on: boolean; at: number }>();
 
-  constructor(private container: HTMLElement, private overlay: HTMLElement, opts: { tier: Tier; realistic?: RealisticModule | null; theme?: "day" | "night" }) {
+  constructor(private container: HTMLElement, private overlay: HTMLElement, opts: { tier: Tier; realistic?: RealisticModule | null; theme?: "day" | "night"; room?: RoomParts | null }) {
     this.tier = opts.tier;
+    this.roomParts = opts.room ?? null;
     this.realistic = opts.realistic ?? null;
     this.pal = paletteFor(opts.theme ?? "night");
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.low ? 1 : 2);
@@ -315,7 +330,7 @@ export class Viewer {
     // off its target from the start: a camera on it (no home yet, nothing framed) looks straight
     // down, where the controls never settle and ask for a frame every frame
     this.camera.position.set(0, 10, 14);
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.2;
     this.controls.rotateSpeed = 1.0;
@@ -325,6 +340,7 @@ export class Viewer {
     this.controls.maxDistance = 120;
     this.controls.screenSpacePanning = false;
     this.controls.addEventListener("change", () => this.invalidate());
+    if (this.roomParts) this.room = new this.roomParts.RoomCamera(this.camera, this.controls);
 
     this.markers = new Markers(this.pixelRatio);
     this.halos = new Halos();
@@ -360,16 +376,19 @@ export class Viewer {
   }
 
   private createRenderer(): WebGLRenderer {
-    const r = new WebGLRenderer({
+    const make = () => new WebGLRenderer({
       // Ultra antialiases in its own multisampled buffer
       antialias: this.tier === "medium" || this.tier === "high",
       powerPreference: this.low ? "low-power" : this.tier === "medium" ? "default" : "high-performance",
       alpha: false,
       stencil: false,
     });
-    r.setPixelRatio(this.pixelRatio);
-    r.domElement.style.display = "block";
-    r.domElement.style.touchAction = "none";
+    this.lease = this.roomParts?.lease(this.tier, make, () => this.invalidate()) ?? null;
+    const r = this.lease?.renderer ?? make();
+    if (!this.lease) r.setPixelRatio(this.pixelRatio);
+    const canvas = (this.canvas = this.lease?.canvas ?? r.domElement);
+    canvas.style.display = "block";
+    canvas.style.touchAction = "none";
     const lost = (e: Event) => {
       e.preventDefault();
       if (r !== this.renderer || this.disposed || this.halted) return;
@@ -385,7 +404,7 @@ export class Viewer {
       r.domElement.removeEventListener("webglcontextlost", lost);
       r.domElement.removeEventListener("webglcontextrestored", restored);
     };
-    this.container.appendChild(r.domElement);
+    this.container.appendChild(canvas);
     return r;
   }
 
@@ -396,14 +415,24 @@ export class Viewer {
    */
   private dropRenderer(r: WebGLRenderer): void {
     this.unlisten();
+    this.canvas.remove();
+    // a room card only gives its share back: the last one lets the renderer go
+    if (this.lease) return this.lease.release();
     r.dispose();
     r.forceContextLoss();
-    r.domElement.remove();
+  }
+
+  /** Draws the scene as it is now. */
+  private draw(): void {
+    this.lease?.begin(!this.look);
+    if (this.look) this.look.render();
+    else this.renderer.render(this.scene, this.camera);
+    this.lease?.end();
   }
 
   private setupLook(): void {
     const wantsLook = (this.tier === "high" || this.tier === "ultra") && this.realistic;
-    this.look = wantsLook ? new this.realistic!.RealisticLook(this.renderer, this.scene, this.camera, this.tier === "ultra") : null;
+    this.look = wantsLook ? new this.realistic!.RealisticLook(this.renderer, this.scene, this.camera, this.tier === "ultra", !!this.room) : null;
     if (this.look) {
       this.ground.material = this.look.groundMaterial;
       this.look.attachGround(this.ground);
@@ -435,7 +464,7 @@ export class Viewer {
       this.controls.disconnect();
       this.dropRenderer(this.renderer);
       this.renderer = this.createRenderer();
-      this.controls.connect(this.renderer.domElement);
+      this.controls.connect(this.canvas);
     }
     this.setupLook();
     this.applyPalette();
@@ -530,7 +559,7 @@ export class Viewer {
     this.loadCovers(plan);
     this.layoutFloors();
     this.refreshAll();
-    if (!keepView) this.frame(false);
+    if (!keepView || this.room) this.frame(false);
     this.invalidate();
   }
 
@@ -564,12 +593,11 @@ export class Viewer {
    * canvas, then nothing but the browser's own opacity transition.
    */
   private crossfade(): void {
-    const src = this.renderer.domElement;
+    const src = this.canvas;
     if (!this.plan || !this.visible || document.hidden || this.disposed || !src.width || !src.height || reducedMotion()) return;
     // the canvas can only be copied right after a frame is drawn: draw one now
     this.fitNearPlane();
-    if (this.look) this.look.render();
-    else this.renderer.render(this.scene, this.camera);
+    this.draw();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -1093,6 +1121,7 @@ export class Viewer {
     // low walls take the roofs off, and the storeys apart
     this.layoutFloors();
     this.refreshMarkers();
+    if (this.room) this.frame(false);
     this.invalidate();
   }
 
@@ -1232,6 +1261,12 @@ export class Viewer {
 
   /** Frames the visible floors from the front, above. */
   frame(fly: boolean): void {
+    if (this.room) {
+      const f = this.floors[this.activeFloor];
+      if (f) this.room.show(f.fb.floor, this.walls, this.cutHeight);
+      this.updateCutTargets(true);
+      return this.invalidate();
+    }
     const floors = this.mode === "house" ? this.floors : this.floors.filter((_, i) => i === this.activeFloor);
     const b = this.planBounds(floors);
     const cx = (b.minX + b.maxX) / 2;
@@ -1716,7 +1751,8 @@ export class Viewer {
       if (tt <= 0.02 || along < -w.extendStart - 0.01 || along > w.length + w.extendEnd + 0.01) continue;
       const face = tt - ((w.thickness / 2) * w.length) / Math.abs(den);
       if (face >= t) continue;
-      if (w.openings.some((o) => o.opening.kind !== "window" && along > o.t0 && along < o.t1)) continue;
+      // on a room card nothing is there to see past the room's doors
+      if (!this.room && w.openings.some((o) => o.opening.kind !== "window" && along > o.t0 && along < o.t1)) continue;
       t = Math.max(0, face);
     }
     return t;
@@ -1760,6 +1796,7 @@ export class Viewer {
   // ------------------------------------------------------------------ labels
 
   refreshLabels(): void {
+    const held = !!this.room && this.overlay.contains((this.overlay.getRootNode() as ShadowRoot).activeElement);
     for (const f of this.floors) {
       for (const l of f.labels) l.remove();
       f.labels = [];
@@ -1795,6 +1832,8 @@ export class Viewer {
         el.className = "vh-label";
         // a screen reader's finger on it hears the room and its line, and can open it (the List is the keyboard's way)
         el.setAttribute("role", "button");
+        // a room card has no List: its label is the keyboard's way in
+        if (this.room) el.tabIndex = 0;
         const parts = this.live?.roomLine(f.fb.floor, { id: r.id }) ?? [];
         el.innerHTML = `<b></b>${parts.length ? "<span></span>" : ""}`;
         (el.firstChild as HTMLElement).textContent = r.name;
@@ -1855,6 +1894,8 @@ export class Viewer {
       }
       this.addTags(f, fi);
     });
+    // the focus stays on a room card's label though it was drawn again
+    if (held) this.overlay.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
     this.positionLabels();
   }
 
@@ -1988,7 +2029,7 @@ export class Viewer {
 
   private positionLabels(): void {
     const v = new Vector3();
-    const items: { el: HTMLElement; x: number; y: number; hidden: boolean; prio: number }[] = [];
+    const items: { el: HTMLElement; pin: boolean; x: number; y: number; hidden: boolean; prio: number }[] = [];
     for (const [fi, f] of this.floors.entries()) {
       f.labels.forEach((el) => {
         let prio = 1e9;
@@ -2037,8 +2078,14 @@ export class Viewer {
           prio = this.mode === "house" ? 1e10 : (fi === this.activeFloor && i === this.selectedRoom ? 1e6 : 0) + (el.dataset.who !== undefined ? 1e5 : 0) + (r.area || 1);
         }
         v.project(this.camera);
+        // a room card's name stands in its corner, clear of the room
+        const pin = !!this.room && i === 0;
+        if (pin) {
+          v.set(0, 0, 0);
+          prio = 1e10;
+        }
         const hidden = v.z > 1 || (this.mode === "floor" && fi !== this.activeFloor);
-        items.push({ el, x: Math.round(((v.x + 1) / 2) * this.width), y: Math.round(((1 - v.y) / 2) * this.height), hidden, prio });
+        items.push({ el, pin, x: Math.round(((v.x + 1) / 2) * this.width), y: Math.round(((1 - v.y) / 2) * this.height), hidden, prio });
       });
     }
     items.sort((a, b) => b.prio - a.prio);
@@ -2059,6 +2106,7 @@ export class Viewer {
           it.x = Math.round(Math.min(this.width - size[0] / 2 - 4, Math.max(size[0] / 2 + 4, it.x)));
           it.y = Math.round(Math.min(this.height - size[1] / 2 - 4, Math.max(size[1] / 2 + 4, it.y)));
         }
+        if (it.pin) [it.x, it.y] = [Math.round(size[0] / 2) + 8, Math.round(size[1] / 2) + 8];
         const r = [it.x - size[0] / 2 - 3, it.y - size[1] / 2 - 2, it.x + size[0] / 2 + 3, it.y + size[1] / 2 + 2];
         // as the camera moves, a label showing may be overlapped a little before it goes, and one gone needs
         // clear room before it comes back: labels don't blink on and off at the edge of touching
@@ -2245,6 +2293,7 @@ export class Viewer {
     }
     // damping keeps the camera gliding after a swipe; update() says whether it still moves
     const moved = this.controls.update(dt);
+    if (moved) this.room?.follow();
     if (moved || this.flight) this.updateCutTargets();
     if (this.animate(dt)) {
       again = true;
@@ -2264,8 +2313,8 @@ export class Viewer {
       this.fitNearPlane();
       if (this.look) {
         if (this.sceneChanged) this.look.markShadows();
-        this.look.render();
-      } else this.renderer.render(this.scene, this.camera);
+      }
+      this.draw();
       this.sceneChanged = false;
       this.renewals = 0;
       this.positionLabels();
@@ -2339,7 +2388,7 @@ export class Viewer {
     if (!r) return null;
     const v = new Vector3(r.label[0], f.fb.floor.elevation + f.offset + r.level + 0.05, r.label[1]).project(this.camera);
     if (v.z > 1 || Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95) return null;
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this.canvas.getBoundingClientRect();
     return [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height];
   }
 
@@ -2393,12 +2442,14 @@ export class Viewer {
     const ratio = Math.max(1, Math.min(want, cap)) * this.renderScale;
     if (Math.abs(ratio - this.pixelRatio) > 0.01) {
       this.pixelRatio = ratio;
-      this.renderer.setPixelRatio(ratio);
+      if (!this.lease) this.renderer.setPixelRatio(ratio);
     }
-    this.renderer.setSize(w, h, true);
+    if (this.lease) this.lease.resize(w, h, ratio);
+    else this.renderer.setSize(w, h, true);
     this.look?.setSize(w, h, this.pixelRatio);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.room?.resized();
     this.markers.setViewport(w, h, this.pixelRatio);
     this.invalidate();
   }
@@ -2502,7 +2553,7 @@ export class Viewer {
 
   /** What is under a point of the screen (client coordinates). */
   pick(clientX: number, clientY: number): Hit {
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this.canvas.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
     const v = new Vector3();
@@ -2692,6 +2743,12 @@ export class Viewer {
     this.look?.dispose();
     this.markers.dispose();
     this.halos.dispose();
+    // these went with the context until room cards shared one that stays
+    for (const m of [this.ground, this.cones, this.coneLines]) {
+      m.geometry.dispose();
+      (m.material as Material).dispose();
+    }
+    this.basicGround.dispose();
     this.controls.dispose();
     // the demo home opens and closes a view of its own
     this.dropRenderer(this.renderer);

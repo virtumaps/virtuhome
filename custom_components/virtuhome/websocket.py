@@ -144,7 +144,11 @@ async def ws_history_restore(
 
 async def _checks_state(hass: HomeAssistant, store: PlanStore) -> dict[str, Any]:
     version = str((await async_get_integration(hass, DOMAIN)).version)
-    return {"version": version, "dashboard": await card_resource.async_state(hass, version)}
+    return {
+        "version": version,
+        "dashboard": await card_resource.async_state(hass, version),
+        "room_cards": await card_resource.async_room_cards(hass),
+    }
 
 
 @websocket_api.websocket_command(

@@ -1126,12 +1126,46 @@ height: 440
 | `alarm` | Alarm panel in the top bar (and the only one in its sheet) | an `alarm_control_panel` entity, or `none` | the first alarm panel (the sheet shows every one) |
 | `chips` | Values in the top bar | a list of entities (up to 6); `[]` shows none | the home's own (Edit → Home → Top bar) |
 | `phone` | Phone layout: a bar along the bottom | `true` (always), `false` (never); the editor's **On phones held upright** leaves it out | on phones held upright (see [On a phone](#on-a-phone)) |
+| `room` | Show one room → Room | a room's or garden area's name, id or Home Assistant area (see [One room on a card](#one-room-on-a-card)) | the whole house |
+| `room_sheet` | Show one room → Its scenes and controls under it | `true` / `false` | `false` |
 | `stats` | (YAML only) | `true` shows the frame rate and graphics level in a corner, for reporting a slow device | `false` |
 
 Extensions add their own sections to the visual editor (below).
 
 A card works with a keyboard and a screen reader as the sidebar does, with the **List of rooms and
 devices** among its buttons (see [Keyboard and screen readers](#keyboard-and-screen-readers)).
+
+### One room on a card
+
+For a dashboard made room by room, a card can show one room on its own, close up. In the card's
+visual editor, open **Show one room** and pick the **Room**; in YAML:
+
+```yaml
+type: custom:virtuhome-card
+room: kitchen
+room_sheet: true
+```
+
+- The card opens on the room and shows only that room, with its devices to tap and its name in the
+  corner. Tap the name or the floor to open its sheet. **Its scenes and controls under it**
+  (`room_sheet`) keeps the sheet under the room all the time.
+- Drag sideways to turn the room; it always stays in view. Pinch to zoom (with a mouse: hold Ctrl
+  and scroll), and double-tap beside the room to go back to the start. Swiping up or down scrolls
+  the dashboard.
+- `room` is the room's name, its id or its Home Assistant area. The visual editor uses the area or
+  the id, so the card still finds the room after you rename it. If two rooms have the same name, add
+  `floor` to say which one.
+- Garden areas work as well: a lawn shows the patio and deck on it too.
+- A card is as wide as you make it, and 240 pixels high unless you set **Height** (the sheet comes
+  under that). In a sections view you can also drag it to a size.
+- What belongs to the whole house isn't on the card: the floors, search, the alarm, energy, the
+  weather's rain and wind, and extensions. An alert shows only if it is in this room. Next to an
+  open doorway you see the opening, not the room behind it.
+- Many room cards on one page are fine, also next to a card with the whole house: they are drawn one
+  after another by one shared 3D view, and only when something changes.
+
+If the card says **Room not found**, the room was removed, or its name in the card has a typo. Edit
+the card and pick a room. **Check my setup** → **Dashboard card** lists every such card.
 
 ## Extensions and VirtuHome Pro
 
@@ -1271,7 +1305,8 @@ it's put right.
   named and linked like the area, beside the house, to move where it belongs.
 - **Dashboard card**: the card missing from your dashboards' resources, or an old version there
   (**Add it again**), or this page still running an older VirtuHome than the one installed
-  (**Reload**). Just after Home Assistant restarts it says **Checking…** until Home Assistant has
+  (**Reload**). It also names the [room cards](#one-room-on-a-card) whose room isn't in your home.
+  Just after Home Assistant restarts it says **Checking…** until Home Assistant has
   finished starting.
 - **Graphics on this device**: Automatic stepped down because turning the view was slow (**Try
   again**), or the browser draws without the graphics card.

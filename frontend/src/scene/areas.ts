@@ -39,7 +39,7 @@ export function alongHouse(floor: Floor, points: Vec2[], i: number, wall = 0.28)
 
 /** The edges of an area that are open: not along the house. */
 export function openEdges(floor: Floor, o: OutdoorArea, wall = 0.28): boolean[] {
-  return o.points.map((_, i) => !alongHouse(floor, o.points, i, wall));
+  return o.open ?? o.points.map((_, i) => !alongHouse(floor, o.points, i, wall));
 }
 
 /** The outline moved in by d (each edge parallel to its own, meeting its neighbours at the corners). */
