@@ -626,7 +626,9 @@ export function normalizePlan(raw: unknown, repairs?: Repair[]): Plan {
   }));
   floors.sort((a, b) => a.elevation - b.elevation);
   const links = normalizeLinks(p.links);
-  return { version: 1, name: p.name, settings, floors, ...(links ? { links } : {}) };
+  // what a newer version keeps beside them stays, like the fields it adds to a room or the settings
+  const { links: _old, ...rest } = p;
+  return { ...rest, version: 1, name: p.name, settings, floors, ...(links ? { links } : {}) };
 }
 
 /** What normalizePlan and its helpers below put right or leave out (keep the two in step). */

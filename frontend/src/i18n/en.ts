@@ -738,6 +738,8 @@ export const EN = {
   "start.quickest": "Quickest",
   "start.draw.title": "Draw it myself",
   "start.draw.text": "Drag out the rooms in the 2D plan and type their sizes.",
+  "start.file.title": "I already have a home file",
+  "start.file.text": "A .virtuhome file from another Home Assistant, or a copy you kept.",
   // in the first-run choices and in Edit → Home
   "start.demo.title": "Look at the demo home",
   "start.demo.text": "A finished home with pretend devices, to see what VirtuHome can do.",

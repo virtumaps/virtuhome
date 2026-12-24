@@ -701,6 +701,8 @@ export const NL: Translation = {
   "start.quickest": "Snelst",
   "start.draw.title": "Zelf tekenen",
   "start.draw.text": "Trek de kamers uit in de 2D-plattegrond en typ hun maten.",
+  "start.file.title": "Ik heb al een huisbestand",
+  "start.file.text": "Een .virtuhome-bestand uit een andere Home Assistant, of een bewaarde kopie.",
   "start.demo.title": "Het demohuis bekijken",
   "start.demo.text": "Een afgewerkt huis met nep-apparaten, om te zien wat VirtuHome kan.",
   "setup.home.title": "Je huis toevoegen",

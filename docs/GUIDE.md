@@ -68,7 +68,9 @@ You need Home Assistant 2025.4 or later. From 2026.11, Home Assistant has HACS b
 4. Open **VirtuHome** in the sidebar. A new home shows **Let's get your home in**, with the demo
    house turning behind it in the evening, its lights on: pick **Trace a floor plan picture**,
    **Start from a house type** (the quickest), **Import a scan or plan** or **Draw it myself**, and
-   the editor opens on that step (see [Get your home in](#get-your-home-in)). To try a finished
+   the editor opens on that step (see [Get your home in](#get-your-home-in)). With a home saved from
+   another Home Assistant, pick **I already have a home file**
+   (see [The home as a file](#the-home-as-a-file)). To try a finished
    home first, tap **Look at the demo home** (see [The demo home](#the-demo-home)). People who aren't administrators see who can
    set it up.
 
@@ -373,7 +375,7 @@ an estate agent's floor plan, or import it from another program. Everything here
 
 The Home tab's parts fold under their headings (**Getting started**, **Check my setup**, **Demo
 home, house type, import**, **Devices**, **Outside walls**, **Roof**, **Sun and weather**,
-**Floors**, **Energy**, **People**, **Top bar**, **Plan file**, **Help**): tap a heading to open its
+**Floors**, **Energy**, **People**, **Top bar**, **Home file**, **Help**): tap a heading to open its
 part, and again to fold it. Getting started is open while it has steps left, Check my setup while it
 has found something. What the last step did (a house type, an import, Smart Setup) is listed at the
 top of the tab.
@@ -572,8 +574,8 @@ rooms open to each other. Rooms come out along the middle of their walls, like r
 Drag the picture to move it. Its panel fades it, turns it (also a quarter turn at a time), sets the
 scale again, takes **Another picture…** or removes it. Each floor has its own picture: pick the floor
 with the buttons at the top of the 2D plan. Only the 2D plan shows the picture. It is
-kept in Home Assistant (`.virtuhome/backgrounds`, for signed-in users only) and deleted when you
-remove it and save.
+kept in Home Assistant (`.virtuhome/backgrounds`, for signed-in users only). Once you remove it and
+save, it is deleted with the last restore point that shows it.
 
 ### Storeys
 
@@ -601,9 +603,38 @@ Edit → **Home** → **Floors** lists each storey: its name, the Home Assistant
 - **Save** writes the plan to Home Assistant. Closing with changes asks first (**Discard**).
 - If someone else saved meanwhile, VirtuHome asks before saving over it (**Save mine**).
 - **Restore points:** every save keeps the version before it; the last 20 are in Edit → **Home** →
-  **Plan file** → **Restore points** (**Restore**).
-- **Plan file:** Edit → **Home** → **Plan file** → **Download** saves the plan as a file; **Load…** replaces the plan
-  with one. The plan also goes into Home Assistant's own backups.
+  **Home file** → **Restore points** (**Restore**), with their floor plan pictures.
+- The plan and its pictures also go into Home Assistant's own backups.
+
+### The home as a file
+
+Edit → **Home** → **Home file** → **Download the home** saves your home as one `.virtuhome` file: a
+copy to keep somewhere else, to take to another Home Assistant, or to give to someone who helps you.
+It is the home as it stands in the editor, with changes you haven't saved yet.
+
+**Open a home file…** puts such a file in place of your home. It first says what is in the file and
+asks. The home you had becomes a restore point, and **Undo** brings it back too, with unsaved changes,
+until you close the editor. The opened home is saved at once.
+
+- **What is in it:** the plan (rooms, furniture, garden, roof, which way the house faces), its floor
+  plan pictures, VirtuHome's settings, and the names of your rooms and of every linked entity: lights,
+  sensors, people, cameras, locks. Someone who has the file can see how your home is laid out and where
+  its cameras and sensors are, so give it only to people you trust.
+- **What is not in it:** passwords and alarm codes, what your devices are doing, camera images, your
+  address, restore points, your dashboards, licence keys, and extensions with their settings and
+  automations. A photo of a floor plan loses the place and date it was taken.
+- **On another Home Assistant** some of the linked entities may not exist. They stay on the plan, and
+  **Check my setup** lists them so you can link others in their place
+  (see [Troubleshooting](#troubleshooting)). **Place devices automatically** adds what is still missing.
+- **Nothing changes unless all of it works.** A file that is damaged, not complete, over 50 MB or from
+  a newer VirtuHome is refused with the reason, and your home stays as it was. If someone else saves
+  while a file is being opened, VirtuHome asks before replacing theirs.
+- Plan files downloaded with older versions (`.json`) open too. They have no pictures in them, so a
+  floor keeps its picture only if this Home Assistant still has it.
+- **In the Companion app** the file goes to your phone's downloads, or iOS asks where to put it. The
+  app may give it another name; it opens all the same.
+- The demo home can be downloaded, and a file can be opened in the online demo: it stays in your
+  browser and nothing is saved.
 
 ## Place your devices
 
@@ -1209,7 +1240,8 @@ iPhone and iPad it means iOS 15 or later, which runs from the iPad Air 2 and the
 on. A Fire HD 8 (2022) runs it well with **Tablet** graphics.
 
 **Where is my plan kept?** In Home Assistant (`.storage/virtuhome.plan`, with the last 20 restore
-points in `.storage/virtuhome.history`), so Home Assistant's backups include it.
+points in `.storage/virtuhome.history`), so Home Assistant's backups include it. To keep a copy
+somewhere else, or take it to another Home Assistant, see [The home as a file](#the-home-as-a-file).
 
 **Can I have more than one home?** One Home Assistant has one VirtuHome plan.
 

@@ -14,9 +14,15 @@
   **Metric** or **Imperial** in Edit → **Home** → **Units**. Every box takes `11'4"`, `11' 4 1/2"`,
   `11ft 4in`, `136in` and metric with its unit, whichever is picked, and in Imperial walls and
   furniture snap to round inches. The plan stays in metres and is never rounded by changing units.
+- **Download the home** (Edit → **Home** → **Home file**) saves the plan and its floor plan pictures as
+  one `.virtuhome` file, to keep a copy, take it to another Home Assistant or get help with it. **Open a
+  home file…** opens one after asking, with your home kept in the restore points; linked entities that
+  this Home Assistant doesn't have are listed under **Check my setup**. A new home can start from one
+  too (**I already have a home file**). Plan files from older versions still open.
 
-### Fixed
-- Clicking a measurement in the 2D plan opens the box to type it again; it closed at once.
+### Changed
+- **Restore points keep their floor plan pictures**: going back to a plan from before you removed or
+  replaced a picture brings the picture back too.
 
 ### Fixed
 - **On an iPhone**, the bar along the bottom (**Now**, **Rooms**, **Search**, **More**) no longer sits
@@ -24,6 +30,7 @@
   the screen. The page now keeps clear of the status bar, home bar and notch on every Home Assistant
   version, upright or sideways; so does a card that fills the screen (`fill`, or in a panel view),
   and the online demo.
+- Clicking a measurement in the 2D plan opens the box to type it again; it closed at once.
 
 ## 0.23.0
 

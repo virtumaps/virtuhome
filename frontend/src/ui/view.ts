@@ -1954,7 +1954,7 @@ export class VhView {
       demo: !!this.config.demo,
       savedJson: this.unsavedFrom ?? undefined,
       followed: this.followed,
-      save: async (plan, base) => {
+      save: async (plan, base, label) => {
         const refused = saveRefused(this.config, !!this.demo);
         if (refused) throw new Error(refused);
         const saved = (revision: number) => {
@@ -1964,7 +1964,7 @@ export class VhView {
           return revision;
         };
         if (this.config.save) return saved(await this.config.save(plan));
-        const res = await hass.callWS<{ revision: number }>({ type: "virtuhome/plan/save", plan, ...(base !== null ? { base_revision: base } : {}) });
+        const res = await hass.callWS<{ revision: number }>({ type: "virtuhome/plan/save", plan, ...(base !== null ? { base_revision: base } : {}), ...(label ? { label } : {}) });
         this.revision = res.revision;
         this.savedPlan = plan;
         return saved(res.revision);

@@ -8,7 +8,7 @@ import { t } from "../i18n/editor";
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const PIECE_BYTES = 1024 * 1024;
 /** Larger pictures are made smaller first: more pixels don't help tracing. */
-const MAX_SIDE = 6000;
+export const MAX_SIDE = 6000;
 const RESIZE_TO = 4096;
 
 export interface PreparedImage {
@@ -56,22 +56,40 @@ async function base64(b: Blob): Promise<string> {
   return btoa(s);
 }
 
-/** Stores the image for a floor in Home Assistant; returns its file name for the plan. */
+/**
+ * Stores the image for a floor in Home Assistant; returns its file name for the plan. When it stops part of
+ * the way (`progress` can stop it by throwing), what was sent is taken back.
+ */
 export async function uploadImage(hass: Pick<Hass, "callWS">, floorId: string, blob: Blob, progress?: (done: number) => void): Promise<string> {
   let uploadId: string | undefined;
-  for (let at = 0; ; at += PIECE_BYTES) {
-    const piece = blob.slice(at, at + PIECE_BYTES);
-    const last = at + PIECE_BYTES >= blob.size;
-    const res = await hass.callWS<{ upload_id?: string; file?: string; bytes: number }>({
-      type: "virtuhome/background/upload", floor_id: floorId, offset: at, data: await base64(piece), done: last,
-      ...(uploadId ? { upload_id: uploadId } : {}),
-    });
-    progress?.(blob.size ? Math.min(1, (at + piece.size) / blob.size) : 1);
-    if (last) {
-      if (!res.file) throw new Error(t("editor.picture.homeAssistantDidntStore"));
-      return res.file;
+  let file: string | undefined;
+  try {
+    for (let at = 0; ; at += PIECE_BYTES) {
+      const piece = blob.slice(at, at + PIECE_BYTES);
+      const last = at + PIECE_BYTES >= blob.size;
+      const res = await hass.callWS<{ upload_id?: string; file?: string; bytes: number }>({
+        type: "virtuhome/background/upload", floor_id: floorId, offset: at, data: await base64(piece), done: last,
+        ...(uploadId ? { upload_id: uploadId } : {}),
+      });
+      file = res.file;
+      if (!last) uploadId = res.upload_id;
+      progress?.(blob.size ? Math.min(1, (at + piece.size) / blob.size) : 1);
+      if (!last) continue;
+      if (!file) throw new Error(t("editor.picture.homeAssistantDidntStore"));
+      return file;
     }
-    uploadId = res.upload_id;
+  } catch (err) {
+    if (file || uploadId) await discardImages(hass, file ? [file] : [], uploadId);
+    throw err;
+  }
+}
+
+/** Takes back images stored for a plan that wasn't saved, and an upload that stopped half way. What a saved plan uses stays. */
+export async function discardImages(hass: Pick<Hass, "callWS">, files: string[], uploadId?: string): Promise<void> {
+  try {
+    await hass.callWS({ type: "virtuhome/background/discard", files, ...(uploadId ? { upload_id: uploadId } : {}) });
+  } catch {
+    // no connection: the integration clears them itself, with the first save an hour later
   }
 }
 

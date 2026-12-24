@@ -12,7 +12,7 @@ import { isZip } from "../import/zip";
 import type { ImportSummary } from "../import/draft";
 import { labelPoint } from "../model/geom";
 import {
-  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, MAX_LEVEL, newId, roomLevel, normalizePlan, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type DecorationSettings, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
+  DEFAULT_LABEL, MAX_CHIPS, MAX_LABEL, MAX_LEVEL, newId, roomLevel, PANEL, panelOf, panelSize, showsValue, solarSize, spaces, splitEdge, type DecorationSettings, type Device, type LabelPart, type EnergySettings, type PresenceSettings, type Fence, type FenceGate, type FencePost, type FenceStyle, type Floor, type FloorMaterial,
   type Furniture, type Opening, type OutdoorArea, type OutdoorKind, type PartyEnds, type Plan, type Roof, type RoofCovering, type RoofItem, type RoofShape, type Room, type Vec2,
 } from "../model/plan";
 import { bounds } from "../model/geom";
@@ -49,6 +49,7 @@ import { iconIndex, type MarkerSpec } from "../scene/markers";
 import type { DragPhase, Hit } from "../scene/viewer";
 import type { VhView } from "../ui/view";
 import type { Check, Fix } from "../ui/checks";
+import type { HomeHost } from "./home-flow";
 import { helpLink, resetHints, showHint } from "../ui/help";
 import { CHANGELOG_URL } from "../ui/news";
 import { extensionSources, onSources } from "../ext/api";
@@ -187,7 +188,8 @@ export interface EditorHost {
   savedJson?: string;
   /** Those renamed entities: [from, to]. */
   followed?: [string, string][];
-  save(plan: Plan, baseRevision: number | null): Promise<number>;
+  /** `label` says in the restore points what the plan before it was replaced by. */
+  save(plan: Plan, baseRevision: number | null, label?: string): Promise<number>;
   restorePoints?(): Promise<{ id: string; time: number; label: string | null; floors: number }[]>;
   restore?(id: string): Promise<void>;
   close(): void;
@@ -305,14 +307,14 @@ export class Editor {
       this.openHouseTypes();
       return;
     }
-    if (kind === "scan") {
+    if (kind === "scan" || kind === "file") {
       this.show("home");
-      const scan = this.body.querySelector<HTMLElement>(".ed-scan");
-      if (scan) {
-        this.scrollDrawerTo(scan);
-        scan.classList.add("ed-flash");
+      const part = this.body.querySelector<HTMLElement>(kind === "scan" ? ".ed-scan" : ".ed-homefile");
+      if (part) {
+        this.scrollDrawerTo(part);
+        part.classList.add("ed-flash");
       }
-      this.status.textContent = t("editor.main.tapImportAScan");
+      this.status.textContent = t(kind === "scan" ? "editor.main.tapImportAScan" : "editor.homeFile.tap");
       return;
     }
     this.setPlanMode(true);
@@ -406,7 +408,7 @@ export class Editor {
    */
   private onKey = (e: KeyboardEvent): void => {
     // the demo home covers the editor: keys are not for this plan then
-    if (this.host.view.demoShown) return;
+    if (this.host.view.demoShown || this.busyBox) return;
     const target = e.composedPath()[0] as HTMLElement | undefined;
     if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
     if ((e.key === "Backspace" || e.key === "Delete") && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -961,7 +963,6 @@ export class Editor {
 
   private homeTab(): HTMLElement {
     const fileIn = h("input", { type: "file", accept: ".json,.sh3d,application/json", multiple: true, hidden: true, onchange: (e: Event) => this.importFiles((e.target as HTMLInputElement).files) });
-    const planIn = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: (e: Event) => this.loadPlanFile((e.target as HTMLInputElement).files?.[0]) });
     // the last 20 saves, to go back to (asked for when the tab is drawn)
     const restore: HTMLElement[] = [];
     if (this.host.restorePoints) {
@@ -1029,11 +1030,7 @@ export class Editor {
       ...this.section(this.topBarSection()),
       ...this.section([
         h("h4", {}, t("editor.home.planFile")),
-        h("div", { class: "ed-row" },
-          h("button", { class: "ed-btn ghost", onclick: () => this.downloadPlan() }, t("editor.home.download")),
-          h("button", { class: "ed-btn ghost", onclick: () => planIn.click() }, t("editor.home.load")),
-          planIn,
-        ),
+        this.homeFilePart(),
         ...restore,
       ]),
       ...this.section(this.helpSection()),
@@ -3222,6 +3219,7 @@ export class Editor {
 
   private async importFiles(files: FileList | null): Promise<void> {
     if (!files?.length) return;
+    if (/\.virtuhome$/i.test(files[0].name)) return this.openHome(files[0]);
     let house: unknown = null;
     let manifest: Manifest | null = null;
     let detections: Detections | null = null;
@@ -3270,9 +3268,8 @@ export class Editor {
       return;
     }
     const plan = other as Partial<Plan> | null;
-    this.toastInDrawer(plan?.version === 1 && plan.settings
-      ? t("editor.import.thatIsAVirtuhome")
-      : t("editor.import.noneOfTheFiles"));
+    if (files.length === 1 && plan?.version === 1 && plan.settings) return this.openHome(files[0]);
+    this.toastInDrawer(t("editor.import.noneOfTheFiles"));
   }
 
   /** Puts an imported plan in place of this one (after asking, if this one has rooms) as one undo step, with Smart Setup. */
@@ -3680,21 +3677,103 @@ export class Editor {
     this.select({ floor: fi, kind: "furniture", id: item.id });
   }
 
-  private downloadPlan(): void {
-    const blob = new Blob([JSON.stringify(this.plan, null, 1)], { type: "application/json" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: "virtuhome-plan.json" });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  // ------------------------------------------------------------------ the home as a file
+
+  /** How far opening a home file is, over the whole view while it lasts. */
+  private busyBox: HTMLElement | null = null;
+  private stopHome = false;
+
+  /** Download the home and Open a home file… (editor/home-flow.ts does the work, fetched when used). */
+  private homeFilePart(): HTMLElement {
+    // no `accept`: a phone doesn't know .virtuhome files, and its app may have named the download its own way
+    const input = h("input", { type: "file", hidden: true, onchange: () => {
+      const file = input.files?.[0];
+      // the same file can be picked again
+      input.value = "";
+      if (file) this.openHome(file);
+    } });
+    return h("div", { class: "ed-homefile" },
+      h("p", { class: "ed-hint" }, t("editor.homeFile.hint")),
+      h("div", { class: "ed-row" },
+        h("button", { class: "ed-btn ghost", onclick: () => this.homeFlow((m) => m.downloadHome(this.homeHost())) }, t("editor.home.download")),
+        h("button", { class: "ed-btn ghost", onclick: () => input.click() }, t("editor.home.load")),
+        input,
+      ));
   }
 
-  private async loadPlanFile(file: File | undefined): Promise<void> {
-    if (!file) return;
-    const plan = normalizePlan(JSON.parse(await file.text()));
-    this.confirm(t("editor.planFile.replaceTheCurrentPlan"), t("editor.replace"), () => {
-      this.change((p) => Object.assign(p, plan));
-      // its entities may have been renamed since, or be missing here
-      this.registryChanged();
-    });
+  private openHome(file: File): Promise<void> {
+    return this.homeFlow((m) => m.openHome(file, this.homeHost()));
+  }
+
+  /** One at a time, and not while saving. */
+  private async homeFlow(run: (m: typeof import("./home-flow")) => Promise<void>): Promise<void> {
+    if (this.saving) return;
+    this.saving = true;
+    this.updateSaveButton();
+    try {
+      await run(await import("./home-flow"));
+    } catch (err) {
+      this.toastInDrawer(String((err as Error)?.message ?? err));
+    } finally {
+      this.saving = false;
+      this.updateSaveButton();
+    }
+  }
+
+  private homeHost(): HomeHost {
+    const ed = this;
+    this.stopHome = false;
+    return {
+      get hass() { return ed.hass; },
+      get plan() { return ed.plan; },
+      get unsaved() { return ed.unsaved; },
+      get keeps() { return !!ed.host.restorePoints && (JSON.parse(ed.savedJson) as Plan).floors.length > 0; },
+      demo: !!this.host.demo,
+      get stopped() { return ed.stopHome || ed.closed; },
+      say: (text) => (this.status.textContent = text ?? this.savedText()),
+      ask: (text, action) => new Promise((done) => (this.closed ? done(false) : this.confirm(text, action, () => done(true), () => done(false)))),
+      busy: (done) => this.showBusy(done),
+      draw: (plan) => {
+        if (!this.closed) this.host.view.previewPlan(plan);
+      },
+      save: async (plan, over) => {
+        this.host.revision = await this.host.save(plan, over ? null : this.host.revision, t("editor.homeFile.label"));
+      },
+      take: (plan, lines) => this.takeHome(plan, lines),
+    };
+  }
+
+  /** Another home in place of the plan, saved already (not in the demo). Undo brings back this one, with what wasn't saved of it. */
+  private takeHome(plan: Plan, lines: string[]): void {
+    if (this.closed) return;
+    this.undo.push({ plan: this.plan, label: t("editor.homeFile.undo") });
+    this.redo = [];
+    this.plan = plan;
+    if (!this.host.demo) {
+      this.savedJson = JSON.stringify(plan);
+      this.host.followed = [];
+    }
+    this.sel = null;
+    this.mapFit = null;
+    this.changed();
+    this.apply(true);
+    this.host.view.viewer.setMode("house");
+    this.showReport(lines);
+  }
+
+  private showBusy(done: number | null): void {
+    if (done === null) {
+      this.busyBox?.remove();
+      this.busyBox = null;
+      return;
+    }
+    if (!this.busyBox) {
+      const cancel = h("button", { class: "ed-btn ghost", onclick: () => (this.stopHome = true) }, t("editor.main.cancel"));
+      this.busyBox = h("div", { class: "ed-busy", role: "dialog", "aria-modal": "true", "aria-label": t("editor.homeFile.undo") }, h("div", {}, h("p", { role: "status" }), cancel));
+      this.host.view.root.append(this.busyBox);
+      focusOn(cancel);
+    }
+    this.busyBox.querySelector("p")!.textContent = t("editor.homeFile.opening", { x: Math.round(done * 100) });
   }
 
   // ------------------------------------------------------------------ small widgets
@@ -3725,18 +3804,22 @@ export class Editor {
   }
 
   /** An in-page confirmation (browser dialogs would block a wall tablet's view). */
-  private confirm(text: string, action: string, onYes: () => void | Promise<void>): void {
+  private confirm(text: string, action: string, onYes: () => void | Promise<void>, onNo?: () => void): void {
     // the focus goes to Cancel (Escape cancels too) and back to where it was afterwards
     const from = focused();
     const done = () => {
       box.remove();
       focusOn(from);
     };
-    const cancel = h("button", { class: "ed-btn ghost", onclick: done }, t("editor.main.cancel"));
+    const no = () => {
+      done();
+      onNo?.();
+    };
+    const cancel = h("button", { class: "ed-btn ghost", onclick: no }, t("editor.main.cancel"));
     const box = h("div", { class: "ed-confirm", role: "alertdialog", "aria-label": text, onkeydown: (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      done();
+      no();
     } },
       h("p", {}, text),
       h("div", { class: "ed-row" },

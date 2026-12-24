@@ -16,10 +16,10 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, fl
 from homeassistant.loader import async_get_integration
 
 from . import card_resource
-from .backgrounds import CHUNK_BYTES, MAX_BYTES, BackgroundError
+from .backgrounds import CHUNK_BYTES, FILE_PATTERN, MAX_BYTES, BackgroundError
 from .const import DOMAIN
 from .errors import LIMITS, private_strings
-from .schema import ID, PLAN
+from .schema import ID, MAX_FLOORS, PLAN
 from .report import CHECK_IDS
 from .repair_issues import async_update_issues
 from .storage import PlanStore
@@ -28,7 +28,7 @@ from .storage import PlanStore
 def async_register(hass: HomeAssistant) -> None:
     for command in (
         ws_info, ws_get, ws_save, ws_subscribe, ws_history_list, ws_history_restore,
-        ws_background_upload, ws_checks, ws_checks_fix_card, ws_errors_report,
+        ws_background_upload, ws_background_discard, ws_checks, ws_checks_fix_card, ws_errors_report,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -215,13 +215,15 @@ def ws_errors_report(hass: HomeAssistant, connection: websocket_api.ActiveConnec
 
 # ---------------------------------------------------------------------------- floor plan images
 
+_UPLOAD_ID = vol.All(str, vol.Match(r"^[0-9a-f]{16}$"))
+
 
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "virtuhome/background/upload",
         vol.Required("floor_id"): ID,
         # missing on the first piece: the answer gives the id for the rest
-        vol.Optional("upload_id"): vol.All(str, vol.Match(r"^[0-9a-f]{16}$")),
+        vol.Optional("upload_id"): _UPLOAD_ID,
         vol.Required("offset"): vol.All(int, vol.Range(min=0, max=MAX_BYTES)),
         # base64 of at most CHUNK_BYTES
         vol.Required("data"): vol.All(str, vol.Length(max=(CHUNK_BYTES + 2) // 3 * 4)),
@@ -250,3 +252,23 @@ async def ws_background_upload(hass: HomeAssistant, connection: websocket_api.Ac
             connection.send_result(msg["id"], {"upload_id": upload_id, "bytes": size})
     except BackgroundError as err:
         connection.send_error(msg["id"], "invalid_image", str(err))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "virtuhome/background/discard",
+        # images stored for a plan that wasn't saved, and an upload that stopped part of the way
+        vol.Optional("files", default=list): vol.All([vol.All(str, vol.Match(FILE_PATTERN))], vol.Length(max=MAX_FLOORS)),
+        vol.Optional("upload_id"): _UPLOAD_ID,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_background_discard(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Takes uploads back when a home file couldn't be opened. What the plan or a restore point uses stays."""
+    if (store := _store(hass, connection, msg)) is None:
+        return
+    run = hass.async_add_executor_job
+    if "upload_id" in msg:
+        await run(store.backgrounds.abort, msg["upload_id"])
+    connection.send_result(msg["id"], {"removed": await run(store.backgrounds.discard, msg["files"], store.images())})

@@ -162,7 +162,8 @@ Open **VirtuHome** in the sidebar and tap **Edit** (admins only).
   estate agent's plan (or a photo of a sketch; JPEG or PNG up to 8 MB) under the floor. Click both ends
   of a wall you know and type its length (3.45, 345 cm or 11'4"), then draw the rooms over it. Drag the
   picture to move it; fade or turn it in its panel. Only the 2D plan shows it. It is kept in Home
-  Assistant (`.virtuhome/backgrounds`, for signed-in users only) and deleted when you remove it and save.
+  Assistant (`.virtuhome/backgrounds`, for signed-in users only). Once you remove it and save, it is
+  deleted with the last restore point that shows it.
 - **Looks:** a room's floor and wall finish and paint colour, the outside walls (also per storey), and
   for furniture its style, colour, upholstery and mirroring. Add items from a searchable catalogue.
 - **Fences:** tap a fence for its style, height, colour, posts, gravel board, trellis topper and gates.
@@ -183,6 +184,9 @@ Open **VirtuHome** in the sidebar and tap **Edit** (admins only).
   the four ways it fits if the house faces otherwise). The 2D plan has a north arrow to drag. Pick the
   weather entity there too, or turn the weather off.
 - **Undo / Redo** in the header, or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Every save keeps a restore point.
+- **Home file:** Edit → Home → Home file → **Download the home** saves the plan and its floor plan
+  pictures as one `.virtuhome` file, and **Open a home file…** opens one here or in another Home
+  Assistant. Entities it doesn't have are listed for relinking.
 
 ## Scanning with House Scan
 
