@@ -9,6 +9,14 @@
   temperature and power when their device has sensors for them (**Flow 45° · 1.3 kW**), and
   **Defrosting**. Smart Setup puts a heat pump on the ground outside its room. The demo house has one
   under the kitchen window.
+- **Feet and inches**: the 2D plan's measurements, room areas (ft²) and every box for a length can
+  be in feet and inches, to the nearest half inch. A home uses Home Assistant's units until you pick
+  **Metric** or **Imperial** in Edit → **Home** → **Units**. Every box takes `11'4"`, `11' 4 1/2"`,
+  `11ft 4in`, `136in` and metric with its unit, whichever is picked, and in Imperial walls and
+  furniture snap to round inches. The plan stays in metres and is never rounded by changing units.
+
+### Fixed
+- Clicking a measurement in the 2D plan opens the box to type it again; it closed at once.
 
 ### Fixed
 - **On an iPhone**, the bar along the bottom (**Now**, **Rooms**, **Search**, **More**) no longer sits

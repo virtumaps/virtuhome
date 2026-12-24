@@ -62,7 +62,9 @@ import { EDITOR_CSS } from "./styles";
 import { HouseTypes } from "./house-types";
 import { Collider, settle } from "./collide";
 import { imageUrl, uploadImage } from "./background";
-import { anOpening, levelCm, levelName, openingName, Plan2D, PLAN2D_CSS } from "./plan2d";
+import { anOpening, levelName, levelText, openingName, Plan2D, PLAN2D_CSS } from "./plan2d";
+import { lengthField, type LengthOptions } from "./length-field";
+import { lengths, onGrid, unitsOf, type Lengths } from "./units";
 import { fetchBuildings, northFits, pickBuilding, type Footprint, type NorthFit } from "./north";
 import { compassName } from "../live/sun";
 import { location as homeLocation } from "../live/sky";
@@ -164,7 +166,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
  */
 export function nameFields(box: ParentNode): void {
   box.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select").forEach((el) => {
-    if (el.type === "file" || el.getAttribute("aria-label") || el.title || (el as HTMLInputElement).placeholder) return;
+    if (el.type === "file" || el.getAttribute("aria-label") || el.title || ((el as HTMLInputElement).placeholder && el.getAttribute("role") !== "spinbutton")) return;
     for (const at of [el, el.parentElement]) {
       let p = at?.previousElementSibling;
       while (p && !/^(LABEL|INPUT|SELECT)$/.test(p.tagName)) p = p.previousElementSibling;
@@ -359,6 +361,7 @@ export class Editor {
         setFloor: (i) => this.host.view.showFloor(i),
         newFloor: () => this.newFloor(),
         status: (text) => (this.status.textContent = text),
+        lengths: () => this.L,
         images: {
           upload: (floorId, image, progress) => uploadImage(this.hass, floorId, image, progress),
           url: (file) => imageUrl(this.hass, file),
@@ -444,6 +447,16 @@ export class Editor {
 
   private get hass(): Hass {
     return this.host.view.hass ?? this.host.hass;
+  }
+
+  /** How lengths show, are typed and snap: the home's units. */
+  private get L(): Lengths {
+    return lengths(unitsOf(this.plan, this.hass));
+  }
+
+  /** A box to type a length in (see length-field.ts): `step` and the limits in metres. */
+  private length(o: Omit<LengthOptions, "say">): HTMLInputElement {
+    return lengthField(this.L, { ...o, say: (text) => this.toastInDrawer(text) });
   }
 
   /** Applies a change with undo; `quiet` skips re-rendering the drawer (while dragging). */
@@ -620,7 +633,7 @@ export class Editor {
         const fence = p.floors[sel.floor]?.fences?.find((x) => x.id === ref.slice(0, at));
         const i = Number(ref.slice(at + 1));
         const a = fence?.points[i], b = fence?.points[i + 1];
-        if (fence && a && b) fence.points.splice(i + 1, 0, [Math.round(((a[0] + b[0]) / 2) * 100) / 100, Math.round(((a[1] + b[1]) / 2) * 100) / 100]);
+        if (fence && a && b) fence.points.splice(i + 1, 0, [this.L.tidy((a[0] + b[0]) / 2), this.L.tidy((a[1] + b[1]) / 2)]);
       }, false, t("editor.addAFenceCorner"));
       return;
     }
@@ -628,7 +641,7 @@ export class Editor {
       // a tap on a +: a corner in the middle of that edge (dragging the + puts it anywhere)
       const sel = this.sel;
       const e = sel && this.edgeOf(hit.item.id, sel.floor);
-      if (sel && e) this.change((p) => splitEdge(p.floors[sel.floor], e.id, e.outdoor, e.k, e.len / 2), false, t("editor.addACorner"));
+      if (sel && e) this.change((p) => splitEdge(p.floors[sel.floor], e.id, e.outdoor, e.k, e.len / 2, this.L.tidy), false, t("editor.addACorner"));
       return;
     }
     if (hit.item) this.select({ floor: hit.floor, kind: hit.item.kind, id: hit.item.id });
@@ -812,10 +825,10 @@ export class Editor {
     if (phase === "move" && item.kind === "edge" && this.dragEdge) {
       const e = this.dragEdge;
       this.dragEdge = null;
-      this.dragCorners = [{ outdoor: e.outdoor, id: e.id, i: splitEdge(f, e.id, e.outdoor, e.k, e.len / 2) }];
+      this.dragCorners = [{ outdoor: e.outdoor, id: e.id, i: splitEdge(f, e.id, e.outdoor, e.k, e.len / 2, this.L.tidy) }];
     }
     if (phase === "move" && (item.kind === "corner" || item.kind === "edge")) {
-      const snap = (v: number) => Math.round(v * 100) / 100;
+      const { snap } = this.L;
       for (const c of this.dragCorners) {
         const s = c.outdoor ? f.outdoor?.find((o) => o.id === c.id) : f.rooms.find((r) => r.id === c.id);
         if (s) s.points[c.i] = [snap(x), snap(z)];
@@ -832,7 +845,7 @@ export class Editor {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (len < 0.05) return;
       const t = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / len;
-      o.offset = Math.round(Math.max(o.width / 2, Math.min(len - o.width / 2, t)) * 100) / 100;
+      o.offset = this.L.tidy(Math.max(o.width / 2, Math.min(len - o.width / 2, this.L.snap(t))));
       this.queueDragFrame(() => view.previewPlan(this.plan));
       return;
     }
@@ -840,7 +853,7 @@ export class Editor {
       const thing = find();
       const from = this.dragFrom;
       if (!thing || !from) return;
-      const to: Vec2 = [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
+      const to: Vec2 = [this.L.snap(x), this.L.snap(z)];
       [thing.x, thing.z] = this.collider ? this.collider.place([thing.x, thing.z], to) : to;
       this.queueDragFrame(() => view.viewer.moveLifted(thing.x - from[0], thing.z - from[1]));
       return;
@@ -876,7 +889,7 @@ export class Editor {
     const id = kind === "fence" ? ref : ref.slice(0, at);
     const fence = f.fences?.find((y) => y.id === id);
     if (!fence) return;
-    const snap = (v: number) => Math.round(v * 100) / 100;
+    const { snap, tidy } = this.L;
     if (phase === "start") {
       this.dragStart = structuredClone(this.plan);
       this.fenceDrag = { origin: null, points: fence.points.map((p) => [p[0], p[1]] as Vec2), i: kind === "fence" ? -1 : Number(ref.slice(at + 1)), made: false };
@@ -887,7 +900,7 @@ export class Editor {
       if (kind === "fence") {
         d.origin ??= [x, z];
         const dx = snap(x - d.origin[0]), dz = snap(z - d.origin[1]);
-        fence.points = d.points.map((p) => [snap(p[0] + dx), snap(p[1] + dz)] as Vec2);
+        fence.points = d.points.map((p) => [tidy(p[0] + dx), tidy(p[1] + dz)] as Vec2);
       } else {
         if (kind === "fenceedge" && !d.made) {
           d.made = true;
@@ -1002,6 +1015,7 @@ export class Editor {
       ...this.section(this.roofSection()),
       ...this.section(this.decorSection()),
       ...this.section(this.skySection()),
+      ...this.section(this.unitsSection()),
       ...this.section([
         h("h4", {}, t("editor.home.floors")),
         ...this.plan.floors.map((f, i) => this.floorRow(f, i)),
@@ -1052,6 +1066,20 @@ export class Editor {
       set(on);
     };
     return [sec];
+  }
+
+  /** How lengths and areas show in the editor: kept with the home, so everyone who edits it sees the same. */
+  private unitsSection(): HTMLElement[] {
+    const { units } = this.L;
+    const names = { metric: t("editor.units.metric"), imperial: t("editor.units.imperial") };
+    return [
+      h("h4", {}, t("editor.units.title")),
+      h("div", { class: "ed-chips" }, ...(["metric", "imperial"] as const).map((k) => h("button", {
+        class: `ed-chip${units === k ? " on" : ""}`, "aria-pressed": String(units === k),
+        onclick: () => units !== k && this.change((p) => (p.settings.units = k), false, t("editor.units.change", { name: names[k] })),
+      }, names[k]))),
+      h("p", { class: "ed-hint" }, units === "imperial" ? t("editor.units.imperialHint") : t("editor.units.metricHint")),
+    ];
   }
 
   /** Look at the demo home (not in the online demo, which is one). */
@@ -1455,9 +1483,9 @@ export class Editor {
     else if (fit && "error" in fit) mapRows = [h("p", { class: "ed-hint" }, fit.error)];
     else if (fit && "building" in fit) {
       const b = fit.building;
-      const where = b.distance < 1 ? t("editor.sky.atTheHomeLocation") : t("editor.sky.distanceMFromThe", { distance: Math.round(b.distance) });
+      const where = b.distance < 1 ? t("editor.sky.atTheHomeLocation") : t("editor.sky.distanceMFromThe", { distance: this.L.far(b.distance) });
       mapRows = [
-        h("p", { class: "ed-hint" }, t("editor.sky.foundABuildingWhere", { where, fixed: b.size[0].toFixed(1), fixed2: b.size[1].toFixed(1) })),
+        h("p", { class: "ed-hint" }, t("editor.sky.foundABuildingWhere", { where, size: this.L.size(b.size[0], b.size[1]) })),
         h("div", { class: "ed-row" }, ...fit.fits.map((f) =>
           h("button", { class: `ed-btn small${Math.abs(f.north - north) < 0.5 ? "" : " ghost"}`, onclick: () => this.setNorth(f.north) }, `${Math.round(f.north)}° ${compassName(f.north)}`))),
       ];
@@ -1626,10 +1654,10 @@ export class Editor {
         this.dropdown(haFloors.map((x) => [x.floor_id, x.name]), f.ha_floor ?? "", (v) => this.change((p) => (p.floors[i].ha_floor = v || null)), "—"),
       ),
       h("div", { class: "ed-row" },
-        h("label", {}, t("editor.floor.levelM")),
-        h("input", { class: "ed-in num", type: "number", step: "0.05", value: String(f.elevation), onchange: (e: Event) => this.change((p) => (p.floors[i].elevation = Number((e.target as HTMLInputElement).value))) }),
+        h("label", {}, t("editor.floor.levelM", { unit: this.L.unit() })),
+        this.length({ value: f.elevation, step: 0.05, min: -100, set: (v) => this.change((p) => (p.floors[i].elevation = v!)) }),
         h("label", {}, t("editor.height")),
-        h("input", { class: "ed-in num", type: "number", step: "0.05", value: String(f.height), onchange: (e: Event) => this.change((p) => (p.floors[i].height = Number((e.target as HTMLInputElement).value))) }),
+        this.length({ value: f.height, step: 0.05, set: (v) => this.change((p) => (p.floors[i].height = v!)) }),
       ),
       h("div", { class: "ed-row" },
         h("label", {}, t("editor.outside")),
@@ -1713,7 +1741,7 @@ export class Editor {
       box.append(h("h4", {}, f.name));
       for (const fence of f.fences ?? []) {
         box.append(h("div", { class: `ed-card ${this.sel?.id === fence.id ? "on" : ""}`, onclick: () => this.select({ floor: fi, kind: "fence", id: fence.id }) },
-          h("div", { class: "ed-row" }, h("b", {}, t("editor.nameFence", { name: t(fenceStyle(fence.style).label) })), h("small", {}, ` · ${t("editor.rooms.fenceMetres", { m: fenceLength(fence).toFixed(1) })}${fence.gates?.length ? t("editor.rooms.fenceGates", { n: fence.gates.length }) : ""}`)),
+          h("div", { class: "ed-row" }, h("b", {}, t("editor.nameFence", { name: t(fenceStyle(fence.style).label) })), h("small", {}, ` · ${this.L.text(fenceLength(fence), 1)}${fence.gates?.length ? t("editor.rooms.fenceGates", { n: fence.gates.length }) : ""}`)),
         ));
       }
       for (const o of f.outdoor ?? []) {
@@ -1873,7 +1901,7 @@ export class Editor {
         furnitureName(x.type) ?? x.type))),
       h("h4", {}, t("editor.room.doorsAndWindowsN", { n: openings.length })),
       ...openings.map((o) => h("div", { class: "ed-card" },
-        h("div", { class: "ed-row" }, h("b", {}, openingName(o.kind)), h("small", {}, t("editor.room.fixedMWide", { fixed: o.width.toFixed(2) })),
+        h("div", { class: "ed-row" }, h("b", {}, openingName(o.kind)), h("small", {}, t("editor.room.fixedMWide", { width: this.L.text(o.width) })),
           h("button", { class: "ed-btn ghost small", onclick: () => this.select({ floor: fi, kind: "opening", id: o.id }) }, t("editor.room.edit"))),
         h("div", { class: "ed-row" },
           h("label", {}, t("editor.sensor")),
@@ -1992,8 +2020,11 @@ export class Editor {
         ((k) => (k ? t(k) : t("editor.usual")))(def.colors.find(([, c]) => c === usual.color)?.[0])),
       def.patterns.length > 1 ? h("div", { class: "ed-sub" }, t("editor.paving.pattern")) : null,
       def.patterns.length > 1 ? h("div", { class: "ed-chips" }, ...def.patterns.map((k) => chip(t(PATTERN_NAMES[k]), look.pattern === k, () => upd(t("editor.paving.tPatternForName", { t: t(PATTERN_NAMES[k]), name: o.name }), (x) => (x.pattern = k))))) : null,
-      sized && def.sizes.length > 1 ? h("div", { class: "ed-sub" }, t("editor.paving.sizeMm")) : null,
-      sized && def.sizes.length > 1 ? h("div", { class: "ed-chips" }, ...def.sizes.map((k) => chip(k.replace("x", " × "), unit === k, () => upd(t("editor.paving.kUnitsForName", { k, name: o.name }), (x) => (x.unit = k))))) : null,
+      sized && def.sizes.length > 1 ? h("div", { class: "ed-sub" }, t("editor.paving.sizeMm", { unit: this.L.unit("mm") })) : null,
+      sized && def.sizes.length > 1 ? h("div", { class: "ed-chips" }, ...def.sizes.map((k) => {
+        const [w, d] = k.split("x").map((v) => Number(v) / 1000), size = this.L.pair(w, d, "mm");
+        return chip(size, unit === k, () => upd(t("editor.paving.kUnitsForName", { k: size, name: o.name }), (x) => (x.unit = k)));
+      })) : null,
       def.joint > 0 ? h("div", { class: "ed-sub" }, t("editor.paving.joints")) : null,
       def.joint > 0 ? this.colourPicker(JOINT_SWATCHES, o.joint, (c) => upd(t("editor.paving.jointsOfName", { name: o.name }), (x) => (x.joint = c)), t("editor.usual")) : null,
       look.pattern !== "plain" && look.pattern !== "crazy" ? this.directionRow(o, upd) : null,
@@ -2023,6 +2054,9 @@ export class Editor {
   private deckRows(o: OutdoorArea, upd: (label: string, fn: (x: OutdoorArea) => void) => void): (HTMLElement | null)[] {
     const look = deckLook(o);
     const def = DECK_BOARDS[look.boards];
+    // widths that show the same (145 and 140 mm are both 5½") are one choice: the one it has, else the usual
+    const same = (a: number, b: number) => this.L.box(a / 1000, "mm") === this.L.box(b / 1000, "mm");
+    const widths = def.widths.filter((w, i, all) => w === look.width || (!same(w, look.width) && all.findIndex((x) => same(x, w)) === i));
     const chip = (label: string, on: boolean, onclick: () => void) => h("button", { class: `ed-chip${on ? " on" : ""}`, onclick: () => !on && onclick() }, label);
     return [
       h("div", { class: "ed-sub" }, t("editor.deck.boards")),
@@ -2032,7 +2066,7 @@ export class Editor {
       }) }, h("i", { style: `background:${DECK_BOARDS[k].colors[0][1]}` }), t(DECK_BOARDS[k].label)))),
       h("div", { class: "ed-sub" }, t("editor.colour")),
       this.colourPicker(def.colors, o.color && o.color !== def.colors[0][1] ? o.color : null, (c) => upd(t("editor.colourOfName", { name: o.name }), (x) => (x.color = c)), t(def.colors[0][0])),
-      h("div", { class: "ed-row" }, h("label", {}, t("editor.deck.boardsMm")), ...def.widths.map((w) => chip(String(w), look.width === w, () => upd(t("editor.deck.wMmBoardsOn", { w, name: o.name }), (x) => (x.board_width = w))))),
+      h("div", { class: "ed-row" }, h("label", {}, t("editor.deck.boardsMm", { unit: this.L.unit("mm") })), ...widths.map((w) => chip(this.L.box(w / 1000, "mm"), look.width === w, () => upd(t("editor.deck.wMmBoardsOn", { w: this.L.small(w / 1000, "mm"), name: o.name }), (x) => (x.board_width = w))))),
       this.directionRow(o, upd),
       h("label", { class: "ed-check" },
         h("input", { type: "checkbox", checked: o.border === "frame", onchange: (e: Event) => upd(t("editor.deck.pictureFrameRoundName", { name: o.name }), (x) => (x.border = (e.target as HTMLInputElement).checked ? "frame" : null)) }),
@@ -2056,9 +2090,8 @@ export class Editor {
       h("div", { class: "ed-sub" }, t("editor.room.floorLevel")),
       h("div", { class: "ed-chips" },
         ...chips.map(([v, text]) => h("button", { class: `ed-chip${Math.abs(cur - v) < 0.005 ? " on" : ""}`, onclick: () => set(v) }, text)),
-        h("input", { class: "ed-in num", type: "number", step: "1", min: String(-MAX_LEVEL * 100), max: String(MAX_LEVEL * 100), value: String(Math.round(cur * 100)), "aria-label": t("editor.room.floorLevelCm"),
-          onchange: (e: Event) => set(Number((e.target as HTMLInputElement).value || 0) / 100) })),
-      h("small", { class: "ed-hint" }, Math.abs(cur) < 0.005 ? t("editor.room.levelHint") : `${levelCm(cur)} (${levelName(cur)})`),
+        this.length({ value: cur, unit: "cm", step: 0.01, min: -MAX_LEVEL, max: MAX_LEVEL, optional: true, name: t("editor.room.floorLevelCm", { unit: this.L.unit("cm") }), set: (v) => set(v ?? 0) })),
+      h("small", { class: "ed-hint" }, Math.abs(cur) < 0.005 ? t("editor.room.levelHint", { unit: this.L.unit("cm") }) : `${levelText(this.L, cur)} (${levelName(cur)})`),
     ];
   }
 
@@ -2066,9 +2099,11 @@ export class Editor {
     const deck = o.kind === "deck";
     const raised = isRaised(o);
     const chip = (label: string, on: boolean, onclick: () => void, title = "") => h("button", { class: `ed-chip${on ? " on" : ""}`, title, onclick: () => !on && onclick() }, label);
+    const L = this.L;
+    const usual = (list: number[]) => list.map((v): [number, string] => [L.nice(v), L.box(L.nice(v))]);
     const heights: [number | null, string][] = deck
-      ? [[null, t("editor.raised.levelWithTheFloor")], [0.05, t("editor.raised.onTheGround")], [0.3, "0.3"], [0.45, "0.45"], [0.6, "0.6"], [0.9, "0.9"]]
-      : [[null, t("editor.raised.onTheGround")], [0.15, "0.15"], [0.3, "0.3"], [0.45, "0.45"], [0.6, "0.6"], [0.9, "0.9"]];
+      ? [[null, t("editor.raised.levelWithTheFloor")], [0.05, t("editor.raised.onTheGround")], ...usual([0.3, 0.45, 0.6, 0.9])]
+      : [[null, t("editor.raised.onTheGround")], ...usual([0.15, 0.3, 0.45, 0.6, 0.9])];
     const cur = o.height ?? null;
     const f = this.plan.floors[fi];
     const open = openEdges(f, o, this.plan.settings.wall_exterior);
@@ -2077,12 +2112,10 @@ export class Editor {
     const steps = o.steps ?? [];
     const railings: FenceStyle[] = ["balustrade", "glass", "railings", "post_rail", "slatted", "picket"];
     const rows: (HTMLElement | null)[] = [
-      h("div", { class: "ed-sub" }, deck ? t("editor.raised.heightM") : t("editor.raised.raisedM")),
+      h("div", { class: "ed-sub" }, deck ? t("editor.raised.heightM", { unit: L.unit() }) : t("editor.raised.raisedM", { unit: L.unit() })),
       h("div", { class: "ed-chips" }, ...heights.map(([v, label]) => chip(label, cur === v || (v !== null && cur !== null && Math.abs(cur - v) < 0.001), () => upd(t("editor.raised.heightOfName", { name: o.name }), (x) => (x.height = v)))),
-        h("input", { class: "ed-in num", type: "number", step: "0.05", min: "0", value: cur === null ? "" : String(cur), placeholder: "m", onchange: (e: Event) => {
-          const v = (e.target as HTMLInputElement).value;
-          upd(t("editor.raised.heightOfName", { name: o.name }), (x) => (x.height = v === "" ? null : Math.max(0, Math.min(3, Number(v)))));
-        } })),
+        this.length({ value: cur, step: 0.05, max: 3, optional: true, usual: L.unit(), name: t("editor.raised.heightOfName", { name: o.name }),
+          set: (v) => upd(t("editor.raised.heightOfName", { name: o.name }), (x) => (x.height = v === null ? null : Math.max(0, Math.min(3, v)))) })),
     ];
     if (!raised) return rows;
     if (!deck) {
@@ -2096,17 +2129,15 @@ export class Editor {
       const facing = compassName(north + (Math.atan2(e.out[0], -e.out[1]) * 180) / Math.PI);
       const s = steps.find((x) => x.edge === i);
       rows.push(h("div", { class: "ed-row" },
-        h("label", {}, t("editor.raised.facingSide", { facing })), h("small", {}, `${e.len.toFixed(1)} m`),
+        h("label", {}, t("editor.raised.facingSide", { facing })), h("small", {}, L.text(e.len, 1)),
         h("button", { class: `ed-chip${s ? " on" : ""}`, title: s ? t("editor.raised.takeThemOff") : t("editor.raised.addStepsHere"), onclick: () => upd(s ? t("editor.raised.takeTheStepsOff", { name: o.name }) : t("editor.raised.stepsDownFromName", { name: o.name }), (x) => {
-          x.steps = s ? (x.steps ?? []).filter((y) => y.edge !== i) : [...(x.steps ?? []), { edge: i, width: Math.min(e.len, 1.2) }];
+          x.steps = s ? (x.steps ?? []).filter((y) => y.edge !== i) : [...(x.steps ?? []), { edge: i, width: Math.min(e.len, L.nice(1.2)) }];
         }) }, t("editor.raised.steps")),
-        s ? h("input", { class: "ed-in num", type: "number", step: "0.1", min: "0.6", value: String(s.width ?? e.len.toFixed(2)), title: t("editor.raised.widthOfTheSteps"), onchange: (ev: Event) => {
-          const v = Number((ev.target as HTMLInputElement).value);
-          upd(t("editor.raised.widthOfTheStepsOf", { name: o.name }), (x) => {
+        s ? this.length({ value: s.width ?? e.len, digits: s.width ? undefined : 2, step: 0.1, min: 0.6, optional: true, title: t("editor.raised.widthOfTheSteps", { unit: L.unit() }),
+          set: (v) => upd(t("editor.raised.widthOfTheStepsOf", { name: o.name }), (x) => {
             const y = x.steps?.find((z) => z.edge === i);
-            if (y) y.width = isFinite(v) && v > 0 ? Math.max(0.6, Math.min(e.len, v)) : null;
-          });
-        } }) : null,
+            if (y) y.width = v ? Math.max(0.6, Math.min(e.len, v)) : null;
+          }) }) : null,
       ));
     });
     rows.push(
@@ -2120,17 +2151,14 @@ export class Editor {
   /** The size of a rectangular or round area, to type in. */
   private areaSizeRows(o: OutdoorArea, upd: (label: string, fn: (x: OutdoorArea) => void) => void): HTMLElement[] {
     const round = roundness(o.points);
-    const num = (value: number, title: string, onSet: (v: number) => void) => h("input", { class: "ed-in num", type: "number", step: "0.1", min: "0.5", value: value.toFixed(2), title, onchange: (e: Event) => {
-      const v = Number((e.target as HTMLInputElement).value);
-      if (isFinite(v) && v >= 0.5) onSet(v);
-    } });
+    const num = (value: number, title: string, onSet: (v: number) => void) => this.length({ value, digits: 2, step: 0.1, min: 0.5, title, set: (v) => (v! >= 0.5 ? onSet(v!) : false) });
     if (round) {
-      return [h("div", { class: "ed-row" }, h("label", {}, t("editor.areaSize.acrossM")), num(round.radius * 2, t("editor.areaSize.diameter"), (v) => upd(t("editor.areaSize.resizeName", { name: o.name }), (x) => (x.points = circlePoints(round.centre, v / 2, x.points.length)))))];
+      return [h("div", { class: "ed-row" }, h("label", {}, t("editor.areaSize.acrossM", { unit: this.L.unit() })), num(round.radius * 2, t("editor.areaSize.diameter"), (v) => upd(t("editor.areaSize.resizeName", { name: o.name }), (x) => (x.points = circlePoints(round.centre, v / 2, x.points.length)))))];
     }
     const rect = rectSides(o.points);
     if (!rect) return [];
     return [h("div", { class: "ed-row" },
-      h("label", {}, t("editor.areaSize.sizeM")),
+      h("label", {}, t("editor.areaSize.sizeM", { unit: this.L.unit() })),
       num(rect[0], t("editor.areaSize.alongItsFirstEdge"), (v) => upd(t("editor.areaSize.resizeName", { name: o.name }), (x) => (x.points = resizeRect(x.points, 0, v)))),
       h("span", {}, "×"),
       num(rect[1], t("editor.areaSize.alongItsSecondEdge"), (v) => upd(t("editor.areaSize.resizeName", { name: o.name }), (x) => (x.points = resizeRect(x.points, 1, v)))),
@@ -2162,11 +2190,9 @@ export class Editor {
     const upd = (label: string, fn: (x: Fence) => void) => this.change((p) => fn(p.floors[fi].fences!.find((y) => y.id === fence.id)!), false, label);
     const len = fenceLength(fence);
     const gates = fence.gates ?? [];
-    const num = (value: number | null | undefined, placeholder: string, step: string, onSet: (v: number | null) => void, title = "") =>
-      h("input", { class: "ed-in num", type: "number", step, min: "0", value: value ? String(value) : "", placeholder, title, onchange: (e: Event) => {
-        const v = (e.target as HTMLInputElement).value;
-        onSet(v === "" ? null : Number(v));
-      } });
+    const L = this.L;
+    const num = (value: number | null | undefined, usual: number | undefined, step: number, set: (v: number | null) => void, title = "") => this.length({ value: value || null, usual, step, title, optional: true, set });
+    const height = L.nice(def.height);
     // what can open a gate or say it is open
     const openers = this.entities((id, st) => ["cover", "lock", "switch", "input_boolean"].includes(domainOf(id)) ||
       (domainOf(id) === "binary_sensor" && ["door", "garage_door", "opening"].includes(String(st.attributes.device_class))));
@@ -2179,51 +2205,51 @@ export class Editor {
         if (a - cur > best.room) best = { at: (cur + a) / 2, room: a - cur };
         cur = Math.max(cur, b);
       }
-      return Math.round(Math.max(width / 2, Math.min(len - width / 2, best.at)) * 100) / 100;
+      return L.tidy(Math.max(width / 2, Math.min(len - width / 2, best.at)));
     };
     return h("div", {},
       h("h4", {}, t("editor.nameFence", { name: t(def.label) })),
-      h("p", { class: "ed-hint" }, t("editor.fence.fixedMLongDrag", { fixed: len.toFixed(1) })),
+      h("p", { class: "ed-hint" }, t("editor.fence.fixedMLongDrag", { length: L.text(len, 1) })),
       h("div", { class: "ed-sub" }, t("editor.style")),
       h("div", { class: "ed-chips" }, ...FENCE_ORDER.map((k) => h("button", { class: `ed-chip${k === fence.style ? " on" : ""}`, onclick: () => k !== fence.style && upd(t("editor.fence.fenceName", { name: t(FENCE_STYLES[k].label) }), (x) => {
         // the new style's usual height, unless the height was picked
-        if (Math.abs(x.height - def.height) < 0.001) x.height = FENCE_STYLES[k].height;
+        if ([def.height, height].some((v) => Math.abs(x.height - v) < 0.001)) x.height = L.nice(FENCE_STYLES[k].height);
         if (x.color && x.color === def.color) x.color = null;
         x.style = k as FenceStyle;
         x.posts = null;
         x.spacing = null;
       }) }, t(FENCE_STYLES[k].label)))),
       h("div", { class: "ed-row" },
-        h("label", {}, t("editor.fence.heightM")),
-        num(fence.height, String(def.height), "0.05", (v) => upd(t("editor.fence.fenceHeight"), (x) => (x.height = Math.max(0.3, Math.min(3, v ?? def.height))))),
-        ...[0.9, 1.2, 1.5, 1.8, 2.0].map((v) => h("button", { class: `ed-chip${Math.abs(fence.height - v) < 0.001 ? " on" : ""}`, onclick: () => upd(t("editor.fence.fenceHeight"), (x) => (x.height = v)) }, `${v.toFixed(1)}`)),
+        h("label", {}, t("editor.fence.heightM", { unit: L.unit() })),
+        num(fence.height, height, 0.05, (v) => upd(t("editor.fence.fenceHeight"), (x) => (x.height = Math.max(0.3, Math.min(3, v ?? height))))),
+        ...[0.9, 1.2, 1.5, 1.8, 2.0].map((m) => L.nice(m)).map((v) => h("button", { class: `ed-chip${Math.abs(fence.height - v) < 0.001 ? " on" : ""}`, onclick: () => upd(t("editor.fence.fenceHeight"), (x) => (x.height = v)) }, L.box(v, "m", 1))),
       ),
       def.paint.length ? h("div", { class: "ed-sub" }, t("editor.colour")) : null,
       def.paint.length ? this.colourPicker(FENCE_SWATCHES, fence.color, (c) => upd(t("editor.fence.fenceColour"), (x) => (x.color = c)), def.color ? t("editor.usual") : t("editor.fence.natural")) : null,
       h("div", { class: "ed-row" },
         h("label", {}, t("editor.fence.posts")),
         this.dropdown(posts, fence.posts ?? "", (v) => upd(t("editor.fence.fencePosts"), (x) => (x.posts = (v || null) as FencePost | null)), `usual (${def.posts === "pier" ? t("editor.fence.brickPiers") : def.posts})`),
-        h("label", {}, t("editor.fence.everyM")),
-        num(fence.spacing, String(def.spacing), "0.05", (v) => upd(t("editor.fence.postSpacing"), (x) => (x.spacing = v && v >= 0.6 ? v : null)), t("editor.fence.distanceBetweenPosts")),
+        h("label", {}, t("editor.fence.everyM", { unit: L.unit() })),
+        num(fence.spacing, def.spacing, 0.05, (v) => upd(t("editor.fence.postSpacing"), (x) => (x.spacing = v && v >= 0.6 ? v : null)), t("editor.fence.distanceBetweenPosts")),
       ),
       def.timber ? h("label", { class: "ed-check" },
         h("input", { type: "checkbox", checked: fence.gravel_board ?? def.gravel, onchange: (e: Event) => upd(t("editor.fence.gravelBoard"), (x) => (x.gravel_board = (e.target as HTMLInputElement).checked)) }),
         ` ${t("editor.fence.concreteGravelBoardAlong")}`) : null,
       def.timber && fence.style !== "trellis" ? h("label", { class: "ed-check" },
         h("input", { type: "checkbox", checked: fence.topper === "trellis", onchange: (e: Event) => upd(t("editor.fence.trellisTopper"), (x) => (x.topper = (e.target as HTMLInputElement).checked ? "trellis" : null)) }),
-        ` ${t("editor.fence.trellisOnTop30")}`) : null,
+        ` ${t("editor.fence.trellisOnTop30", { height: L.small(0.3, "cm") })}`) : null,
       h("div", { class: "ed-sub" }, t("editor.fence.gatesN", { n: gates.length })),
       ...gates.flatMap((g, gi) => [h("div", { class: "ed-row" },
-        h("label", {}, t("editor.fence.atM")),
-        num(g.at, "", "0.1", (v) => upd(t("editor.fence.moveAGate"), (x) => (x.gates![gi].at = Math.max(g.width / 2, Math.min(len - g.width / 2, v ?? g.at)))), t("editor.fence.itsMiddleFromThe")),
+        h("label", {}, t("editor.fence.atM", { unit: L.unit() })),
+        num(g.at, undefined, 0.1, (v) => upd(t("editor.fence.moveAGate"), (x) => (x.gates![gi].at = Math.max(g.width / 2, Math.min(len - g.width / 2, v ?? g.at)))), t("editor.fence.itsMiddleFromThe")),
         h("label", {}, t("editor.fence.wide")),
-        num(g.width, "", "0.05", (v) => upd(t("editor.fence.gateWidth"), (x) => (x.gates![gi].width = Math.max(0.5, Math.min(6, v ?? g.width))))),
+        num(g.width, undefined, 0.05, (v) => upd(t("editor.fence.gateWidth"), (x) => (x.gates![gi].width = Math.max(0.5, Math.min(6, v ?? g.width))))),
         h("button", { class: `ed-chip${g.double ? " on" : ""}`, title: t("editor.fence.twoLeavesMeetingIn"), onclick: () => upd(t("editor.fence.gateLeaves"), (x) => (x.gates![gi].double = !g.double)) }, t("editor.fence.double")),
         h("button", { class: "ed-ib small", title: t("editor.fence.removeTheGate"), html: svg(mdiDelete), onclick: () => upd(t("editor.fence.removeAGate"), (x) => (x.gates = x.gates!.filter((_, k) => k !== gi))) }),
       ), ...this.gateRows(g, (label, fn) => upd(label, (x) => fn(x.gates![gi])), openers)]),
       h("div", { class: "ed-row" },
-        h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.fence.addAGate"), (x) => (x.gates = [...(x.gates ?? []), { at: freeSpot(0.9), width: 0.9 }])) }, t("editor.fence.addAGate")),
-        h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.fence.addADrivewayGate"), (x) => (x.gates = [...(x.gates ?? []), { at: freeSpot(3), width: 3, double: true }])) }, t("editor.fence.addADrivewayGate")),
+        h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.fence.addAGate"), (x) => (x.gates = [...(x.gates ?? []), { at: freeSpot(L.nice(0.9)), width: L.nice(0.9) }])) }, t("editor.fence.addAGate")),
+        h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.fence.addADrivewayGate"), (x) => (x.gates = [...(x.gates ?? []), { at: freeSpot(L.nice(3)), width: L.nice(3), double: true }])) }, t("editor.fence.addADrivewayGate")),
       ),
       gates.length ? h("p", { class: "ed-hint" }, t("editor.fence.openerHint")) : null,
       h("div", { class: "ed-row" },
@@ -2279,7 +2305,7 @@ export class Editor {
       return;
     }
     const style: FenceStyle = o.kind === "patio" || o.kind === "deck" ? "glass" : o.kind === "driveway" || o.kind === "path" ? "brick_wall" : "closeboard";
-    const made = runs.map((points) => ({ id: newId("fence"), points: points.map(([x, z]) => [x, z] as Vec2), style, height: FENCE_STYLES[style].height, gates: [] }) as Fence);
+    const made = runs.map((points) => ({ id: newId("fence"), points: points.map(([x, z]) => [x, z] as Vec2), style, height: this.L.nice(FENCE_STYLES[style].height), gates: [] }) as Fence);
     this.change((p) => {
       const fl = p.floors[fi];
       fl.fences = [...(fl.fences ?? []), ...made];
@@ -2305,10 +2331,7 @@ export class Editor {
         h("label", {}, t("editor.device.mount")),
         this.dropdown([["ceiling", "ceiling"], ["wall", "wall"], ["floor", "floor"], ["table", "table"]], d.mount ?? "", (v) => upd((x) => (x.mount = (v || null) as Device["mount"])), "auto"),
         h("label", {}, t("editor.height")),
-        h("input", { class: "ed-in num", type: "number", step: "0.1", value: d.y === null || d.y === undefined ? "" : String(d.y), placeholder: t("editor.auto"), onchange: (e: Event) => {
-          const v = (e.target as HTMLInputElement).value;
-          upd((x) => (x.y = v === "" ? null : Number(v)));
-        } }),
+        this.length({ value: d.y, step: 0.1, min: -20, optional: true, usual: t("editor.auto"), set: (v) => upd((x) => (x.y = v)) }),
       ),
       // a camera without a set direction looks away from its wall: turning starts from there
       this.turnRow((deg) => upd((x) => (x.rotation = ((x.rotation ?? rig?.heading ?? 0) + deg + 360) % 360))),
@@ -2318,11 +2341,9 @@ export class Editor {
           const v = (e.target as HTMLInputElement).value;
           upd((x) => (x.fov = v === "" ? null : Math.max(20, Math.min(360, Number(v)))));
         } }),
-        h("label", {}, t("editor.device.reachM")),
-        h("input", { class: "ed-in num", type: "number", step: "0.5", min: "0.5", max: "30", value: d.reach ? String(d.reach) : "", placeholder: String(rig.reach), title: t("editor.device.howFarItSees"), onchange: (e: Event) => {
-          const v = (e.target as HTMLInputElement).value;
-          upd((x) => (x.reach = v === "" ? null : Math.max(0.5, Math.min(30, Number(v)))));
-        } }),
+        h("label", {}, t("editor.device.reachM", { unit: this.L.unit() })),
+        this.length({ value: d.reach || null, step: 0.5, min: 0.5, max: 30, optional: true, usual: rig.reach, title: t("editor.device.howFarItSees", { unit: this.L.unit() }),
+          set: (v) => upd((x) => (x.reach = v === null ? null : Math.max(0.5, Math.min(30, v)))) }),
       ) : null,
       rig ? h("p", { class: "ed-hint" }, t("editor.device.shownAsNameMount", { name: t(`camera.${rig.kind}`) })) : null,
       ROBOT_DOMAINS.has(domainOf(d.entity)) ? this.robotRows(fi, d, upd) : null,
@@ -2404,17 +2425,13 @@ export class Editor {
       settle(p, fi, x.id);
     }, false, `${label} ${def ? t(def.label) : t("editor.item")}`);
     const num = (label: string, key: "w" | "d" | "h" | "y") =>
-      [h("label", {}, label), h("input", {
-        class: "ed-in num", type: "number", step: "0.05",
+      [h("label", {}, label), this.length({
         // an empty height above the floor means the type's usual one (a wall cupboard's, a ceiling lamp's)
-        value: key === "y" ? (x.y === null || x.y === undefined ? "" : String(x.y)) : String(x[key]), placeholder: key === "y" ? "auto" : "",
-        onchange: (e: Event) => {
-          const v = (e.target as HTMLInputElement).value;
-          reshape(t("editor.furniture.resize"))((y) => {
-            if (key === "y" && v === "") delete y.y;
-            else y[key] = Number(v);
-          });
-        },
+        value: x[key], step: 0.05, min: key === "y" ? -20 : 0, optional: key === "y", usual: key === "y" ? "auto" : undefined,
+        set: (v) => reshape(t("editor.furniture.resize"))((y) => {
+          if (v === null) delete y.y;
+          else y[key] = v;
+        }),
       })];
     const styles = styleOptions(x.type);
     const garden = x.type in GARDEN_OPTIONS || x.type === "metal_shed" || x.type === "greenhouse";
@@ -2546,8 +2563,8 @@ export class Editor {
     const covers = this.entities((id) => domainOf(id) === "cover");
     const locks = this.entities((id) => domainOf(id) === "lock");
     const room = this.plan.floors[fi].rooms.find((r) => r.id === o.room_id);
-    const num = (label: string, key: "width" | "height" | "sill" | "offset", step = "0.05") =>
-      [h("label", {}, label), h("input", { class: "ed-in num", type: "number", step, min: "0", value: String(o[key]), onchange: (e: Event) => upd(t("editor.opening.changeKindName", { kind: openingName(o.kind).toLowerCase(), name: label.toLowerCase() }), (x) => (x[key] = Math.max(0, Number((e.target as HTMLInputElement).value)))) })];
+    const num = (label: string, key: "width" | "height" | "sill" | "offset") =>
+      [h("label", {}, label), this.length({ value: o[key], step: 0.05, set: (v) => upd(t("editor.opening.changeKindName", { kind: openingName(o.kind).toLowerCase(), name: label.toLowerCase() }), (x) => (x[key] = v!)) })];
     const what = openingName(o.kind).toLowerCase();
     const styles = stylesFor(o.kind);
     const style = styleOf(o);
@@ -2561,7 +2578,7 @@ export class Editor {
         chip(openingName(k), o.kind === k, () => upd(t("editor.opening.makeItName", { name: anOpening(k) }), (x) => {
           x.kind = k;
           x.style = null; // styles differ between kinds
-          if (k === "window" && x.sill < 0.3) x.sill = 0.9;
+          if (k === "window" && x.sill < 0.3) x.sill = this.L.nice(0.9);
           if (k !== "window") x.sill = 0;
         })))),
       styles ? h("div", { class: "ed-sub" }, t("editor.style")) : null,
@@ -2760,7 +2777,7 @@ export class Editor {
       const panels = items.filter((it) => it.kind === "solar").reduce((n, it) => n + (it.cols ?? 1) * (it.rows ?? 1), 0);
       out.push(h("div", { class: `ed-card ${this.sel?.id === r.id ? "on" : ""}`, onclick: () => this.select({ floor: fi, kind: "roof", id: r.id }) },
         h("div", { class: "ed-row" }, h("b", {}, t("editor.roof.xRoof", { x: (ROOF_SHAPES[r.shape] ? t(ROOF_SHAPES[r.shape].label) : r.shape) })),
-          h("small", {}, ` ${t("editor.roof.nameFixedFixed2M", { name: f.name, fixed: r.w.toFixed(1), fixed2: r.d.toFixed(1), x: panels ? ` ${t("editor.roof.panelsPanels", { panels })}` : "", x2: items.length - (panels ? items.filter((it) => it.kind === "solar").length : 0) ? ` ${t("editor.roof.nMore", { n: items.filter((it) => it.kind !== "solar").length })}` : "" })}`)),
+          h("small", {}, ` ${t("editor.roof.nameFixedFixed2M", { name: f.name, size: this.L.size(r.w, r.d), x: panels ? ` ${t("editor.roof.panelsPanels", { panels })}` : "", x2: items.length - (panels ? items.filter((it) => it.kind === "solar").length : 0) ? ` ${t("editor.roof.nMore", { n: items.filter((it) => it.kind !== "solar").length })}` : "" })}`)),
       ));
     }
     out.push(h("div", { class: "ed-row" },
@@ -2796,8 +2813,8 @@ export class Editor {
     const pts = f.rooms.flatMap((r) => r.points);
     const b = pts.length ? bounds(pts) : { minX: 0, minZ: 0, maxX: 4, maxZ: 4 };
     const roof: Roof = {
-      id: newId("roof"), x: Math.round(((b.minX + b.maxX) / 2) * 100) / 100, z: Math.round(((b.minZ + b.maxZ) / 2) * 100) / 100,
-      w: Math.max(1, Math.round((b.maxX - b.minX) * 100) / 100), d: Math.max(1, Math.round((b.maxZ - b.minZ) * 100) / 100),
+      id: newId("roof"), x: this.L.tidy((b.minX + b.maxX) / 2), z: this.L.tidy((b.minZ + b.maxZ) / 2),
+      w: Math.max(1, this.L.tidy(b.maxX - b.minX)), d: Math.max(1, this.L.tidy(b.maxZ - b.minZ)),
       rotation: 0, shape: "gable", pitch: 35, covering: "concrete_tiles", items: [],
     };
     this.change((p) => (p.floors[fi].roofs = [...(p.floors[fi].roofs ?? []), roof]), false, t("editor.addARoof"));
@@ -2814,6 +2831,8 @@ export class Editor {
         const v = (e.target as HTMLInputElement).value;
         onSet(v === "" ? null : Number(v));
       } });
+    const len = (value: number | null | undefined, usual: number | undefined, set: (v: number | null) => unknown, title = "") => this.length({ value, usual, step: 0.05, title, optional: usual !== undefined, set });
+    const unit = this.L.unit();
     const def = (ROOF_COVERINGS as Record<string, FinishDef>)[roof.covering] ?? ROOF_COVERINGS.concrete_tiles;
     const f = this.plan.floors[fi];
     const pitched = roof.shape !== "flat";
@@ -2847,20 +2866,20 @@ export class Editor {
       roof.covering !== "glass" ? h("div", { class: "ed-sub" }, t("editor.roof.fasciasAndSoffits")) : null,
       this.colourPicker(TRIM_SWATCHES, roof.trim, (c) => upd(t("editor.roof.fasciaColour"), (r) => (r.trim = c)), t("editor.white")),
       h("div", { class: "ed-row" },
-        h("label", {}, t("editor.roof.eavesOut")), num(roof.overhang, pitched ? "0.3" : "0.1", "0.05", (v) => upd(t("editor.roof.eavesOverhang"), (r) => (r.overhang = v === null ? null : Math.max(0, Math.min(1.5, v)))), t("editor.roof.howFarTheRoof")),
-        h("label", {}, t("editor.roof.eavesAt")), num(roof.eaves, String(f?.height ?? 2.5), "0.05", (v) => upd(t("editor.roof.eavesHeight"), (r) => (r.eaves = v === null ? null : Math.max(0, Math.min(20, v)))), t("editor.roof.heightOfTheEaves")),
+        h("label", {}, t("editor.roof.eavesOut")), len(roof.overhang, pitched ? 0.3 : 0.1, (v) => upd(t("editor.roof.eavesOverhang"), (r) => (r.overhang = v === null ? null : Math.max(0, Math.min(1.5, v)))), t("editor.roof.howFarTheRoof", { unit })),
+        h("label", {}, t("editor.roof.eavesAt")), len(roof.eaves, f?.height ?? 2.5, (v) => upd(t("editor.roof.eavesHeight"), (r) => (r.eaves = v === null ? null : Math.max(0, Math.min(20, v)))), t("editor.roof.heightOfTheEaves", { unit })),
       ),
       h("div", { class: "ed-row" },
-        h("label", {}, t("editor.length")), num(roof.w, "", "0.05", (v) => v && upd(t("editor.roof.roofLength"), (r) => (r.w = Math.max(0.5, v)))),
-        h("label", {}, t("editor.roof.span")), num(roof.d, "", "0.05", (v) => v && upd(t("editor.roof.roofSpan"), (r) => (r.d = Math.max(0.5, v)))),
+        h("label", {}, t("editor.length")), len(roof.w, undefined, (v) => (v ? upd(t("editor.roof.roofLength"), (r) => (r.w = Math.max(0.5, v))) : false)),
+        h("label", {}, t("editor.roof.span")), len(roof.d, undefined, (v) => (v ? upd(t("editor.roof.roofSpan"), (r) => (r.d = Math.max(0.5, v))) : false)),
       ),
       this.turnRow((deg) => upd(t("editor.roof.turnARoof"), (r) => {
         // the roof turns round its middle, and what is on it with it
         const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
         for (const it of r.items ?? []) {
           const dx = it.x - r.x, dz = it.z - r.z;
-          it.x = Math.round((r.x + c * dx - s * dz) * 100) / 100;
-          it.z = Math.round((r.z + s * dx + c * dz) * 100) / 100;
+          it.x = this.L.tidy(r.x + c * dx - s * dz);
+          it.z = this.L.tidy(r.z + s * dx + c * dz);
           if (it.rotation !== null && it.rotation !== undefined) it.rotation = (it.rotation + deg + 360) % 360;
         }
         r.rotation = ((r.rotation + deg) % 360 + 360) % 360;
@@ -2979,6 +2998,10 @@ export class Editor {
         onSet(v === "" ? null : Number(v));
       } }),
     ];
+    const L = this.L;
+    const len = (label: string, value: number | null | undefined, step: number, set: (v: number | null) => unknown, more: Partial<LengthOptions> = {}) => [h("label", {}, label), this.length({ value, step, set, ...more })];
+    // a side of something on the roof, at least `least`
+    const side = (label: string, key: "w" | "d", step: number, least: number, change: string) => len(label, it[key], step, (v) => (v ? upd(change, (x) => (x[key] = Math.max(least, v))) : false));
     const m = this.roofModelOf(fi, roof.id);
     const fr = m ? itemFrame(m, it) : null;
     const flat = !!fr && fr.slope < 1;
@@ -3001,7 +3024,7 @@ export class Editor {
       }, false, label);
       const power = this.entities((id, st) => domainOf(id) === "sensor" && st.attributes.device_class === "power");
       rows.push(
-        h("p", { class: "ed-hint" }, t("editor.roofItem.nPanelsFixedKwp", { n, fixed: kwp.toFixed(2), fixed2: it.w.toFixed(2), fixed3: it.d.toFixed(2) })),
+        h("p", { class: "ed-hint" }, t("editor.roofItem.nPanelsFixedKwp", { n, fixed: kwp.toFixed(2), size: L.size(it.w, it.d, 2) })),
         h("div", { class: "ed-row" },
           ...num(t("editor.across"), it.cols, "1", (v) => upd(t("editor.roofItem.solarPanelsAcross"), (x) => (x.cols = Math.max(1, Math.min(30, Math.round(v ?? 1)))))),
           ...num(t("editor.roofItem.up"), it.rows, "1", (v) => upd(t("editor.roofItem.solarPanelsUpThe"), (x) => (x.rows = Math.max(1, Math.min(12, Math.round(v ?? 1)))))),
@@ -3012,11 +3035,11 @@ export class Editor {
           chip(t("editor.roofItem.allBlack"), it.style !== "blue", () => upd(t("editor.roofItem.allBlackPanels"), (x) => (x.style = "black"))),
           chip(t("editor.roofItem.blue"), it.style === "blue", () => upd(t("editor.roofItem.bluePanels"), (x) => (x.style = "blue"))),
         ),
-        h("div", { class: "ed-sub" }, t("editor.roofItem.panelSizeMm")),
-        h("div", { class: "ed-chips" }, ...PANEL_SIZES.map(([long, short, title]) => chip(`${long} × ${short}`, mm(panel.long) === long && mm(panel.short) === short, () => setPanel(t("editor.roofItem.panelsLongShortMm", { long, short }), () => [long / 1000, short / 1000]), t(title)))),
+        h("div", { class: "ed-sub" }, t("editor.roofItem.panelSizeMm", { unit: L.unit("mm") })),
+        h("div", { class: "ed-chips" }, ...PANEL_SIZES.map(([long, short, title]) => chip(L.pair(long / 1000, short / 1000, "mm"), mm(panel.long) === long && mm(panel.short) === short, () => setPanel(t("editor.roofItem.panelsLongShortMm", { size: L.pair(long / 1000, short / 1000, "mm") }), () => [long / 1000, short / 1000]), t(title)))),
         h("div", { class: "ed-row" },
-          ...num(t("editor.roofItem.long"), mm(panel.long), "1", (v) => setPanel(t("editor.roofItem.panelLength"), (x) => (v ? panelSize([v / 1000, panelOf(x).short]) : null)), "", t("editor.roofItem.eachPanelsLongSide")),
-          ...num(t("editor.roofItem.short"), mm(panel.short), "1", (v) => setPanel(t("editor.roofItem.panelWidth"), (x) => (v ? panelSize([panelOf(x).long, v / 1000]) : null)), "", t("editor.roofItem.eachPanelsShortSide")),
+          ...len(t("editor.roofItem.long"), panel.long, 0.001, (v) => setPanel(t("editor.roofItem.panelLength"), (x) => (v ? panelSize([v, panelOf(x).short]) : null)), { unit: "mm", optional: true, title: t("editor.roofItem.eachPanelsLongSide", { unit: L.unit("mm") }) }),
+          ...len(t("editor.roofItem.short"), panel.short, 0.001, (v) => setPanel(t("editor.roofItem.panelWidth"), (x) => (v ? panelSize([panelOf(x).long, v]) : null)), { unit: "mm", optional: true, title: t("editor.roofItem.eachPanelsShortSide", { unit: L.unit("mm") }) }),
         ),
         h("p", { class: "ed-hint" }, t("editor.roofItem.theSizeAndPower", { x: arrays > 1 ? ` ${t("editor.roofItem.aNewSizeChanges", { arrays })}` : "" })),
         h("div", { class: "ed-row" }, ...num(t("editor.roofItem.eachW"), it.watts, "5", (v) => upd(t("editor.roofItem.panelPower"), (x) => (x.watts = v && v > 0 ? Math.min(1000, v) : null)), String(PANEL.watts), t("editor.roofItem.eachPanelsPeakPower"))),
@@ -3034,17 +3057,17 @@ export class Editor {
       // a contact sensor, or the window's opener (a cover)
       const contacts = this.entities((id, st) => ["binary_sensor", "cover"].includes(domainOf(id)) && ["window", "opening"].includes(String(st.attributes.device_class)));
       const covers = this.entities((id) => domainOf(id) === "cover");
-      const sizes: [string, number, number][] = [["55 × 78", 0.55, 0.78], ["55 × 98", 0.55, 0.98], ["78 × 98", 0.78, 0.98], ["78 × 118", 0.78, 1.18], ["78 × 140", 0.78, 1.4], ["94 × 118", 0.94, 1.18], ["114 × 118", 1.14, 1.18]];
+      const sizes: Vec2[] = [[0.55, 0.78], [0.55, 0.98], [0.78, 0.98], [0.78, 1.18], [0.78, 1.4], [0.94, 1.18], [1.14, 1.18]];
       rows.push(
         h("div", { class: "ed-row" },
           chip(t("editor.roofItem.centrePivot"), it.style !== "conservation", () => upd(t("editor.roofItem.centrePivotRoofWindow"), (x) => (x.style = "pivot"))),
           chip(t("editor.roofItem.conservation"), it.style === "conservation", () => upd(t("editor.roofItem.conservationRoofWindow"), (x) => (x.style = "conservation")), t("editor.roofItem.blackFlushWithThe"))),
-        h("div", { class: "ed-sub" }, t("editor.roofItem.sizeCm")),
-        h("div", { class: "ed-chips" }, ...sizes.map(([label, w, d]) => chip(label, Math.abs(it.w - w) < 0.005 && Math.abs(it.d - d) < 0.005, () => upd(t("editor.roofItem.roofWindowLabel", { label }), (x) => {
+        h("div", { class: "ed-sub" }, t("editor.roofItem.sizeCm", { unit: L.unit("cm") })),
+        h("div", { class: "ed-chips" }, ...sizes.map(([w, d]) => chip(L.pair(w, d, "cm"), Math.abs(it.w - w) < 0.005 && Math.abs(it.d - d) < 0.005, () => upd(t("editor.roofItem.roofWindowLabel", { label: L.pair(w, d, "cm") }), (x) => {
           x.w = w;
           x.d = d;
         })))),
-        h("div", { class: "ed-row" }, ...num(t("editor.houses.width"), it.w, "0.01", (v) => v && upd(t("editor.roofItem.roofWindowWidth"), (x) => (x.w = Math.max(0.3, v)))), ...num(t("editor.length"), it.d, "0.01", (v) => v && upd(t("editor.roofItem.roofWindowLength"), (x) => (x.d = Math.max(0.3, v))))),
+        h("div", { class: "ed-row" }, ...side(t("editor.houses.width"), "w", 0.01, 0.3, t("editor.roofItem.roofWindowWidth")), ...side(t("editor.length"), "d", 0.01, 0.3, t("editor.roofItem.roofWindowLength"))),
         this.colourPicker(JOINERY_SWATCHES, it.color, (c) => upd(t("editor.roofItem.roofWindowColour"), (x) => (x.color = c)), t("editor.roofItem.grey")),
         h("div", { class: "ed-row" }, h("label", {}, t("editor.sensor")), this.dropdown(contacts, it.entity ?? "", (v) => upd(t("editor.roofItem.roofWindowSensor"), (x) => (x.entity = v || null)), t("editor.none"))),
         h("div", { class: "ed-row" }, h("label", {}, t("editor.blind")), this.dropdown(covers, it.cover ?? "", (v) => upd(t("editor.opening.linkABlind"), (x) => (x.cover = v || null)), t("editor.none"))),
@@ -3060,9 +3083,9 @@ export class Editor {
           chip(t("editor.roofItem.render"), it.style === "render", () => upd(t("editor.roofItem.renderedChimney"), (x) => (x.style = "render"))),
           chip(t("editor.roofItem.stone"), it.style === "stone", () => upd(t("editor.roofItem.stoneChimney"), (x) => (x.style = "stone")))),
         it.style === "render" ? this.colourPicker(PAINT_SWATCHES, it.color, (c) => upd(t("editor.roofItem.chimneyColour"), (x) => (x.color = c))) : null,
-        h("div", { class: "ed-row" }, ...num(t("editor.houses.width"), it.w, "0.05", (v) => v && upd(t("editor.roofItem.chimneyWidth"), (x) => (x.w = Math.max(0.3, v)))), ...num(t("editor.houses.depth"), it.d, "0.05", (v) => v && upd(t("editor.roofItem.chimneyDepth"), (x) => (x.d = Math.max(0.3, v))))),
+        h("div", { class: "ed-row" }, ...side(t("editor.houses.width"), "w", 0.05, 0.3, t("editor.roofItem.chimneyWidth")), ...side(t("editor.houses.depth"), "d", 0.05, 0.3, t("editor.roofItem.chimneyDepth"))),
         h("div", { class: "ed-row" },
-          ...num(t("editor.roofItem.aboveRoof"), it.h, "0.05", (v) => upd(t("editor.roofItem.chimneyHeight"), (x) => (x.h = v === null ? null : Math.max(0.3, Math.min(4, v)))), "1.0"),
+          ...len(t("editor.roofItem.aboveRoof"), it.h, 0.05, (v) => upd(t("editor.roofItem.chimneyHeight"), (x) => (x.h = v === null ? null : Math.max(0.3, Math.min(4, v)))), { optional: true, usual: 1 }),
           ...num(t("editor.roofItem.pots"), it.pots, "1", (v) => upd(t("editor.roofItem.chimneyPots"), (x) => (x.pots = v === null ? null : Math.max(0, Math.min(6, Math.round(v))))), "2")),
         this.turnRow((deg) => upd(t("editor.roofItem.turnAChimney"), (x) => (x.rotation = (((x.rotation ?? roof.rotation) + deg) % 360 + 360) % 360))),
       );
@@ -3072,14 +3095,14 @@ export class Editor {
           chip(t("editor.box"), it.style === "box", () => upd(t("editor.roofItem.boxDormer"), (x) => (x.style = "box")), t("editor.roofItem.flatRoofedAsMost")),
           chip(t("editor.gable"), it.style !== "box" && it.style !== "hipped", () => upd(t("editor.roofItem.gableDormer"), (x) => (x.style = "gable"))),
           chip(t("editor.hipped"), it.style === "hipped", () => upd(t("editor.roofItem.hippedDormer"), (x) => (x.style = "hipped")))),
-        h("div", { class: "ed-row" }, ...num(t("editor.houses.width"), it.w, "0.05", (v) => v && upd(t("editor.roofItem.dormerWidth"), (x) => (x.w = Math.max(0.8, v)))), ...num(t("editor.roofItem.frontWall"), it.h, "0.05", (v) => upd(t("editor.roofItem.dormerHeight"), (x) => (x.h = v)), "auto")),
+        h("div", { class: "ed-row" }, ...side(t("editor.houses.width"), "w", 0.05, 0.8, t("editor.roofItem.dormerWidth")), ...len(t("editor.roofItem.frontWall"), it.h, 0.05, (v) => upd(t("editor.roofItem.dormerHeight"), (x) => (x.h = v)), { optional: true, usual: "auto" })),
         this.colourPicker(JOINERY_SWATCHES, it.color, (c) => upd(t("editor.roofItem.dormerColour"), (x) => (x.color = c)), t("editor.white")),
         h("p", { class: "ed-hint" }, t("editor.roofItem.itsCheeksAreHung")),
       );
     } else if (it.kind === "lantern") {
       rows.push(
-        h("div", { class: "ed-row" }, ...num(t("editor.houses.width"), it.w, "0.05", (v) => v && upd(t("editor.roofItem.lanternWidth"), (x) => (x.w = Math.max(0.6, v)))), ...num(t("editor.length"), it.d, "0.05", (v) => v && upd(t("editor.roofItem.lanternLength"), (x) => (x.d = Math.max(0.6, v))))),
-        h("div", { class: "ed-row" }, ...num(t("editor.roofItem.rise"), it.h, "0.05", (v) => upd(t("editor.roofItem.lanternRise"), (x) => (x.h = v === null ? null : Math.max(0.2, Math.min(1.5, v)))), "0.5")),
+        h("div", { class: "ed-row" }, ...side(t("editor.houses.width"), "w", 0.05, 0.6, t("editor.roofItem.lanternWidth")), ...side(t("editor.length"), "d", 0.05, 0.6, t("editor.roofItem.lanternLength"))),
+        h("div", { class: "ed-row" }, ...len(t("editor.roofItem.rise"), it.h, 0.05, (v) => upd(t("editor.roofItem.lanternRise"), (x) => (x.h = v === null ? null : Math.max(0.2, Math.min(1.5, v)))), { optional: true, usual: 0.5 })),
         this.colourPicker(JOINERY_SWATCHES, it.color, (c) => upd(t("editor.roofItem.lanternColour"), (x) => (x.color = c)), t("editor.roofItem.anthracite")),
         this.turnRow((deg) => upd(t("editor.roofItem.turnALantern"), (x) => (x.rotation = (((x.rotation ?? roof.rotation) + deg) % 360 + 360) % 360))),
       );
@@ -3114,7 +3137,7 @@ export class Editor {
    */
   private dragRoof(kind: "roof" | "roofitem" | "roofcorner", ref: string, x: number, z: number, phase: DragPhase): void {
     const view = this.host.view;
-    const snap = (v: number) => Math.round(v * 100) / 100;
+    const { snap, tidy } = this.L;
     if (phase === "start") {
       this.dragStart = structuredClone(this.plan);
       const rid = kind === "roofcorner" ? ref.slice(0, ref.lastIndexOf(":")) : ref;
@@ -3143,19 +3166,19 @@ export class Editor {
         const t = this.plan.settings.wall_exterior / 2;
         u = Math.max(-roof.w / 2 - t, Math.min(roof.w / 2 + t, u));
         v = Math.max(-roof.d / 2 - t, Math.min(roof.d / 2 + t, v));
-        item.x = snap(roof.x + c * u - s * v);
-        item.z = snap(roof.z + s * u + c * v);
+        item.x = tidy(roof.x + c * u - s * v);
+        item.z = tidy(roof.z + s * u + c * v);
       } else if (kind === "roof") {
         const found = this.roofOf(this.plan, ref);
         if (!found) return;
         d.origin ??= [x, z];
-        const ddx = Math.round((x - d.origin[0]) * 20) / 20, ddz = Math.round((z - d.origin[1]) * 20) / 20;
-        found.roof.x = snap(d.roof[0] + ddx);
-        found.roof.z = snap(d.roof[1] + ddz);
+        const ddx = onGrid(this.L, x - d.origin[0], this.L.drag()), ddz = onGrid(this.L, z - d.origin[1], this.L.drag());
+        found.roof.x = tidy(d.roof[0] + ddx);
+        found.roof.z = tidy(d.roof[1] + ddz);
         (found.roof.items ?? []).forEach((it, k) => {
           if (!d.items[k]) return;
-          it.x = snap(d.items[k][0] + ddx);
-          it.z = snap(d.items[k][1] + ddz);
+          it.x = tidy(d.items[k][0] + ddx);
+          it.z = tidy(d.items[k][1] + ddz);
         });
       } else if (d.corner) {
         const found = this.roofOf(this.plan, ref.slice(0, ref.lastIndexOf(":")));
@@ -3168,8 +3191,8 @@ export class Editor {
         const su = du < 0 ? -1 : 1, sv = dv < 0 ? -1 : 1;
         r.w = w;
         r.d = dd;
-        r.x = snap(d.corner.opp[0] + c * (su * w / 2) - s * (sv * dd / 2));
-        r.z = snap(d.corner.opp[1] + s * (su * w / 2) + c * (sv * dd / 2));
+        r.x = tidy(d.corner.opp[0] + c * (su * w / 2) - s * (sv * dd / 2));
+        r.z = tidy(d.corner.opp[1] + s * (su * w / 2) + c * (sv * dd / 2));
       }
       this.queueDragFrame(() => view.previewPlan(this.plan));
       return;
@@ -3301,7 +3324,13 @@ export class Editor {
         this.render();
       },
       reveal: (el) => this.scrollDrawerTo(el),
-      preview: (plan) => this.previewHouse(plan),
+      preview: (plan) => {
+        // a size that didn't fit is put right
+        this.status.textContent = this.savedText();
+        this.previewHouse(plan);
+      },
+      lengths: () => this.L,
+      status: (text) => this.toastInDrawer(text),
     });
     this.show("home");
     this.body.scrollTop = 0;
@@ -3398,7 +3427,7 @@ export class Editor {
     const ha = Object.values(this.hass.floors ?? {}).find((x) => x.level === n && !used.has(x.floor_id));
     const floor: Floor = {
       id: newId("floor"), name, ha_floor: ha?.floor_id ?? null,
-      elevation: top ? Math.round((top.elevation + top.height * (half ? 0.5 : 1)) * 100) / 100 : 0, height: top?.height ?? 2.6,
+      elevation: top ? this.L.tidy(top.elevation + top.height * (half ? 0.5 : 1)) : 0, height: top?.height ?? this.L.nice(2.6),
       rooms: [], openings: [], furniture: [], devices: [], walls: [], outdoor: [], fences: [], roofs: [],
     };
     return floor;
@@ -3417,7 +3446,7 @@ export class Editor {
     });
   }
 
-  /** A 3 x 3 m room beside the house on the current floor. */
+  /** A 3 x 3 m room (10 x 10 ft in imperial) beside the house on the current floor. */
   private addRoom(name = t("editor.add.newRoom"), area: string | null = null): void {
     // a room for an area goes on its floor
     const haFloor = area ? this.hass.areas?.[area]?.floor_id : null;
@@ -3427,8 +3456,8 @@ export class Editor {
     if (!f) return;
     const all = f.rooms.flatMap((r) => r.points);
     const b = all.length ? bounds(all) : { minX: 0, minZ: 0, maxX: 0, maxZ: 3 };
-    const x0 = b.maxX;
-    const room: Room = { id: newId("room"), name, area_id: area, floor: "wood", points: [[x0, b.minZ], [x0 + 3, b.minZ], [x0 + 3, b.minZ + 3], [x0, b.minZ + 3]] };
+    const x0 = b.maxX, side = this.L.nice(3);
+    const room: Room = { id: newId("room"), name, area_id: area, floor: "wood", points: [[x0, b.minZ], [x0 + side, b.minZ], [x0 + side, b.minZ + side], [x0, b.minZ + side]] };
     this.change((p) => p.floors[fi].rooms.push(room), false, t("editor.addName", { name }));
     if (!area) this.select({ floor: fi, kind: "room", id: room.id });
   }
@@ -3447,7 +3476,7 @@ export class Editor {
     if (!all.length) return;
     const b = bounds(all);
     const half = this.plan.settings.wall_exterior / 2;
-    const depth = where === "back" ? 9 : 5;
+    const depth = this.L.nice(where === "back" ? 9 : 5, 12);
     const z0 = where === "back" ? b.minZ - half - depth : b.maxZ + half;
     const z1 = where === "back" ? b.minZ - half : b.maxZ + half + depth;
     const area = Object.values(this.hass.areas ?? {}).find((a) => /garden|yard|outside|patio/i.test(a.name));
@@ -3463,7 +3492,7 @@ export class Editor {
   }
 
   /**
-   * A new patio (4 x 3 m, or 3 m across), deck or path (1 m wide) in the middle of a garden area:
+   * A new patio (4 x 3 m, or 3 m across), deck or path (1 m wide), in whole feet in imperial, in the middle of a garden area:
    * the one given, else the back garden, else behind the house.
    */
   private addArea(kind: NewAreaKind, shape: "rect" | "round", near?: OutdoorArea): void {
@@ -3477,8 +3506,8 @@ export class Editor {
       const b = bounds(house);
       at = [(b.minX + b.maxX) / 2, b.minZ - this.plan.settings.wall_exterior / 2 - 2];
     } else at = [0, 0];
-    const [w, d] = kind === "path" ? [1, 4] : [4, 3];
-    const points: Vec2[] = shape === "round" ? circlePoints(at, 1.5)
+    const [w, d] = (kind === "path" ? [1, 4] : [4, 3]).map((m) => this.L.nice(m, 12));
+    const points: Vec2[] = shape === "round" ? circlePoints(at, this.L.nice(1.5, 12))
       : [[at[0] - w / 2, at[1] - d / 2], [at[0] + w / 2, at[1] - d / 2], [at[0] + w / 2, at[1] + d / 2], [at[0] - w / 2, at[1] + d / 2]];
     const o = newArea(f, kind, points);
     this.change((p) => {

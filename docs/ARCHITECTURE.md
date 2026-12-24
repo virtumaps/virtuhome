@@ -101,3 +101,8 @@ Garden buildings and planters (`scene/garden.ts`) are furniture types whose opti
 top, a shed's roof, door, windows and trim, a planter's material and plants) are fields of the piece;
 a shed with its door in the gable end is described front towards +x and drawn with `Part.turn`. The editor's 2D plan is `editor/plan2d.ts` (SVG, redrawn per frame while
 dragging), going through the same change and undo path as the 3D editor.
+
+The plan is in metres. How a length or an area shows, is read when typed, steps and snaps is in
+`editor/units.ts` (`lengths(unitsOf(plan, hass))`, metric or imperial), and a box to type one in is
+`lengthField()` (`editor/length-field.ts`; `this.length({…})` in the editor). A new length uses them
+rather than a number box, so it follows the home's units and never writes back a rounded value.

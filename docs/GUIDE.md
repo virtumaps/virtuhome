@@ -411,11 +411,11 @@ Bedroom 1…), doors, windows, stairs, a garden and a roof. Then you drag the wa
    **Four-bed detached**, **Two-bed bungalow**, **Two-bed flat** or **Open-plan single storey**. The
    3D view shows it at once, its roofs off, as it would go in. Nothing is changed yet: pick another
    to compare, or close the picker to have your plan back.
-3. **Fit to my home**: type your home's outside **Width** and **Depth** in metres, as an estate
-   agent's listing gives them. The rooms, garden and roof stretch with the walls; doors, windows and
-   stairs keep their size and stay on their walls. **Mirror left to right** turns it the other way
-   round; for the semi, pick whether it **Joins next door on the** **Left** or **Right**. The 3D view
-   follows each change.
+3. **Fit to my home**: type your home's outside **Width** and **Depth**, as an estate agent's listing
+   gives them (in metres, or [feet and inches](#draw-it-in-the-2d-plan)). The rooms, garden and roof
+   stretch with the walls; doors, windows and stairs keep their size and stay on their walls.
+   **Mirror left to right** turns it the other way round; for the semi, pick whether it **Joins next
+   door on the** **Left** or **Right**. The 3D view follows each change.
 4. **With furniture** (ticked to start with) puts a sofa and a TV in the living room, a table and
    chairs, a run of kitchen units with a sink and a cooker, beds, wardrobes and a bath or shower, each
    against a wall that is free for it at the size you gave: never across a door, nothing tall over a
@@ -497,24 +497,39 @@ what they do when you point at them:
 - Corners and walls snap to the grid and line up with other corners.
 - Furniture, devices, doors and windows move only once they are selected, so nothing moves by
   mistake. Turn furniture with its handle.
-- Keys: arrows nudge the selected piece by 1 cm (with Shift, 10 cm), **R** turns it (Shift+R the
-  other way), **Delete** removes it, **Esc** cancels drawing.
+- Keys: arrows nudge the selected piece by 1 cm (with Shift, 10 cm; in feet and inches ½" and 6"),
+  **R** turns it (Shift+R the other way), **Delete** removes it, **Esc** cancels drawing.
 - With more than one storey, buttons with the floors' names switch between them.
+
+**Metres, or feet and inches:** the plan's measurements, the areas and every box for a length are in
+the units your Home Assistant uses. Edit → **Home** → **Units** changes them for this home:
+**Metric** or **Imperial**.
+- Imperial shows feet and inches to the nearest half inch (**11' 4½"**) and areas in ft². Walls,
+  doors and furniture then snap to round inches, and new doors, fences and patios start at sizes in
+  feet and inches (a door is 2' 8" by 6' 8").
+- Every box takes both, whichever you picked: `11'4"`, `11' 4 1/2"`, `11ft 4in`, `136in`, `3.45 m`,
+  `345 cm` or `3450 mm`.
+- A number on its own is in the unit of the box: metres, or the cm or mm its label names. In Imperial
+  it is in feet, or in inches where the label says **in**.
+- The arrow keys step a box up and down. Type something that isn't a length and the box goes back to
+  the old one; the line at the bottom of the drawer says so.
+- The plan is kept as you typed or drew it. Changing the units only changes how it shows, and never
+  rounds it.
 
 Name the rooms and link them to Home Assistant areas: tap a room, and **Selected** starts with its
 **Name** and **Area** (the areas no room has yet come first). A room still called Room 3 or New room
 takes the area's name when you link it. Edit → **Rooms** lists every room with the same two boxes.
-**Add a room** there puts a 3 × 3 m room beside the house.
+**Add a room** there puts a 3 × 3 m room (10 × 10 ft) beside the house.
 
 Until the home has its first room, the 3D view says **Your home will show here**.
 
 **Rooms a few steps up or down** (a kitchen extension two steps down, a raised dining area): tap the
 room and set its **Floor level** in **Selected**, with **2 steps down**, **1 step down**, **Level**,
-**1 step up**, **2 steps up**, or any height in cm (up to 1.5 m either way). The 2D plan shows it
-under the room's name (**20.0 m² · −36 cm**). Its floor and everything in it move up or down; the
-ceiling stays where it is. A door or opening to a room at another level stands on the higher floor,
-with steps down into the lower room, as wide as the opening (a step for every 18 cm or so). For a
-longer flight, add **Stairs**.
+**1 step up**, **2 steps up**, or any height in cm or inches (up to 1.5 m either way). The 2D plan
+shows it under the room's name (**20.0 m² · −36 cm**, or **215 ft² · −14"**). Its floor and
+everything in it move up or down; the ceiling stays where it is. A door or opening to a room at
+another level stands on the higher floor, with steps down into the lower room, as wide as the opening
+(a step for every 18 cm or so). For a longer flight, add **Stairs**.
 
 For an upstairs, [add a floor](#storeys): the floor below shows faintly in the 2D plan, to draw the
 new floor's rooms over.
@@ -563,8 +578,8 @@ remove it and save.
 ### Storeys
 
 Edit → **Home** → **Floors** lists each storey: its name, the Home Assistant floor it belongs to
-(**HA floor**), its **Level (m)** above the ground floor, its **Height**, and its **Outside** walls
-(**Same as the house** or its own finish).
+(**HA floor**), its **Level (m)** (or **(ft)**) above the ground floor, its **Height**, and its
+**Outside** walls (**Same as the house** or its own finish).
 
 - **Add a floor** puts a new storey on top, as high as the one below, linked to the Home Assistant
   floor of its level when there is one. VirtuHome shows it, ready to draw its rooms in the 2D plan.
@@ -851,7 +866,8 @@ Edit → **Rooms** → **Add back garden** or **Add front area** adds an area as
 **Add a patio** and **Add a deck** add one in the back garden. Tap an area for its **Name**,
 **Ground** (Lawn, Patio, Deck, Path, Driveway, Flower bed or Gravel) and **Area** (its lights light
 it up at night). Drag its blue corners to shape it; drag a + from the middle of an edge to add a
-corner. Type a rectangle's **Size m**, or a round area's **Across m**. **Duplicate** copies it.
+corner. Type a rectangle's **Size m**, or a round area's **Across m** (**ft** in
+[Imperial](#draw-it-in-the-2d-plan), and inches for the small sizes below). **Duplicate** copies it.
 
 **Patios, paths and driveways:**
 - **Laid with**: Indian sandstone, Porcelain, Concrete slabs, Slate, Granite, Limestone, Travertine,
@@ -945,9 +961,9 @@ roof a **Roof lantern**). Drag them along the roof once selected.
 
 **Solar panels** go on the sunniest slope, as many as fit. Tap them to set:
 - **Across** and **Up**: how many panels; **Portrait** or **Landscape**; **All black** or **Blue**.
-- **Panel size (mm)**: pick a common size or type **Long** and **Short** from the label on the back
-  of a panel. A new size changes every array of the same panels, and new arrays take the size and
-  power of those already on the roof.
+- **Panel size (mm)** (or **(in)**): pick a common size or type **Long** and **Short** from the label
+  on the back of a panel. A new size changes every array of the same panels, and new arrays take the
+  size and power of those already on the roof.
 - **Each (W)**: each panel's peak power. On a flat roof, **Tilt °** puts them on frames.
 - **Shines with**: the power sensor of their string (PV1, PV2…), so they shine with what it makes.
 - **Fill the slope**: as many as fit.
@@ -1197,8 +1213,9 @@ points in `.storage/virtuhome.history`), so Home Assistant's backups include it.
 
 **Can I have more than one home?** One Home Assistant has one VirtuHome plan.
 
-**Does it work in feet and inches?** Measurements are in metres. The floor plan picture's scale takes
-feet and inches (`11'4"`).
+**Does it work in feet and inches?** Yes. A Home Assistant set to US units shows them from the start;
+Edit → **Home** → **Units** → **Imperial** does it for any home
+([how to type them](#draw-it-in-the-2d-plan)).
 
 **Is it free?** Yes, under the GPL-3.0 licence. Extensions are separate.
 

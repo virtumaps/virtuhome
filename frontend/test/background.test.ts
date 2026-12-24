@@ -1,27 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageCorners, imageUrl, insideImage, parseLength, placeImage, rescale, toImage, uploadImage } from "../src/editor/background";
-
-describe("parseLength", () => {
-  it("reads metres, centimetres and millimetres", () => {
-    expect(parseLength("3.45")).toBe(3.45);
-    expect(parseLength(" 3,45 m ")).toBe(3.45);
-    expect(parseLength("345cm")).toBeCloseTo(3.45);
-    expect(parseLength("3450 mm")).toBeCloseTo(3.45);
-  });
-
-  it("reads feet and inches as estate agents write them", () => {
-    expect(parseLength("11'4\"")).toBeCloseTo(3.4544);
-    expect(parseLength("11’ 4”")).toBeCloseTo(3.4544);
-    expect(parseLength("11 ft 4 in")).toBeCloseTo(3.4544);
-    expect(parseLength("11'")).toBeCloseTo(3.3528);
-  });
-
-  it("refuses what isn't a length", () => {
-    expect(parseLength("")).toBeNull();
-    expect(parseLength("about 3")).toBeNull();
-    expect(parseLength("3 x 4")).toBeNull();
-  });
-});
+import { imageCorners, imageUrl, insideImage, placeImage, rescale, toImage, uploadImage } from "../src/editor/background";
 
 describe("placing and scaling the picture", () => {
   const bg = placeImage("g-0123456789ab.png", 1000, 500, [2, 1], 10);

@@ -225,7 +225,14 @@ DECORATIONS = vol.Schema(
     },
     extra=vol.ALLOW_EXTRA,
 )
-SETTINGS = vol.Schema({vol.Optional("decorations"): vol.Any(None, DECORATIONS)}, extra=vol.ALLOW_EXTRA)
+SETTINGS = vol.Schema(
+    {
+        vol.Optional("decorations"): vol.Any(None, DECORATIONS),
+        # how lengths show in the editor; the plan is in metres either way. Unset: Home Assistant's own
+        vol.Optional("units"): vol.Any(None, vol.In(["metric", "imperial"])),
+    },
+    extra=vol.ALLOW_EXTRA,
+)
 
 PLAN = vol.Schema(
     {

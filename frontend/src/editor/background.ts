@@ -83,20 +83,6 @@ export async function imageUrl(hass: Pick<Hass, "callWS" | "hassUrl">, file: str
   return hass.hassUrl ? hass.hassUrl(path) : path;
 }
 
-/**
- * A typed length in metres: "3.45", "3,45 m", "345 cm", or feet and inches as estate agents' plans
- * also give them ("11'4\"", "11 ft 4 in", "11'").
- */
-export function parseLength(text: string): number | null {
-  const t = text.trim().toLowerCase().replace(/,/g, ".").replace(/[’′]/g, "'").replace(/[”″]/g, '"');
-  const ft = t.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|foot)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|''|in|inch|inches)?)?$/);
-  if (ft) return Number(ft[1]) * 0.3048 + (ft[2] ? Number(ft[2]) * 0.0254 : 0);
-  const m = t.match(/^(\d+(?:\.\d+)?)\s*(mm|cm|m)?$/);
-  if (!m) return null;
-  const v = Number(m[1]);
-  return m[2] === "mm" ? v / 1000 : m[2] === "cm" ? v / 100 : v;
-}
-
 /** A new image, `metresWide` across, centred on a plan point. */
 export function placeImage(file: string, width: number, height: number, centre: Vec2, metresWide: number): FloorBackground {
   return { file, width, height, scale: metresWide / width, x: r3(centre[0]), z: r3(centre[1]), rotation: 0, opacity: 0.5, scaled: false };

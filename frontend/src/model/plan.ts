@@ -451,7 +451,12 @@ export interface Fence {
   gates?: FenceGate[];
 }
 
+/** How lengths and areas show in the editor: metres, or feet and inches. The plan itself is always in metres. */
+export type Units = "metric" | "imperial";
+
 export interface PlanSettings {
+  /** Unset: Home Assistant's own (editor/units.ts). */
+  units?: Units;
   /** Wall thickness of outside walls and inside walls (m). */
   wall_exterior: number;
   wall_interior: number;
@@ -605,6 +610,7 @@ export function normalizePlan(raw: unknown, repairs?: Repair[]): Plan {
   const settings = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
   if (settings.setup) settings.setup = normalizeSetup(settings.setup);
   if (settings.decorations) settings.decorations = normalizeDecorations(settings.decorations);
+  if (settings.units !== "metric" && settings.units !== "imperial") delete settings.units;
   const floors = (p.floors ?? []).map((f) => ({
     ...f,
     ha_floor: f.ha_floor ?? null,
@@ -779,21 +785,23 @@ export function spaces(floor: Floor): Space[] {
 /**
  * Puts a new corner on edge k of a room or garden area, at distance t from the edge's start.
  * A room's doors and windows past it move to the edge's second half. Returns the new corner's index.
+ * `round`: how the corner's place is kept (to the centimetre).
  */
-export function splitEdge(floor: Floor, id: string, outdoor: boolean, k: number, t: number): number {
+export function splitEdge(floor: Floor, id: string, outdoor: boolean, k: number, t: number, round = (v: number) => Math.round(v * 100) / 100): number {
   const s = outdoor ? floor.outdoor?.find((o) => o.id === id) : floor.rooms.find((r) => r.id === id);
   if (!s) return -1;
   const a = s.points[k], b = s.points[(k + 1) % s.points.length];
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  const r2 = (v: number) => Math.round(v * 100) / 100;
-  s.points.splice(k + 1, 0, [r2(a[0] + ((b[0] - a[0]) * t) / len), r2(a[1] + ((b[1] - a[1]) * t) / len)]);
+  // on an edge along the plan the corner stays exactly on it
+  const at = (u: number, v: number) => (Math.abs(v - u) < 1e-6 ? u : round(u + ((v - u) * t) / len));
+  s.points.splice(k + 1, 0, [at(a[0], b[0]), at(a[1], b[1])]);
   if (!outdoor) {
     for (const o of floor.openings) {
       if (o.room_id !== id) continue;
       if (o.edge > k) o.edge += 1;
       else if (o.edge === k && o.offset > t) {
         o.edge = k + 1;
-        o.offset = r2(o.offset - t);
+        o.offset = round(o.offset - t);
       }
     }
   }

@@ -5,6 +5,8 @@ import { bounds } from "../model/geom";
 import type { Plan } from "../model/plan";
 import { t } from "../i18n/editor";
 import type { Starter } from "../starters/houses";
+import { lengthField } from "./length-field";
+import type { Lengths } from "./units";
 
 type Houses = typeof import("../starters/houses");
 let houses: Promise<Houses> | null = null;
@@ -36,7 +38,7 @@ export class HouseTypes {
    * `preview` shows a plan in the 3D view while it is being chosen, without putting it on the plan (null:
    * nothing is being chosen any more).
    */
-  constructor(private host: { use(plan: Plan, name: string): void; close(): void; reveal(el: HTMLElement): void; preview(plan: Plan | null): void }) {
+  constructor(private host: { use(plan: Plan, name: string): void; close(): void; reveal(el: HTMLElement): void; preview(plan: Plan | null): void; lengths(): Lengths; status(text: string): void }) {
     const close = el("button", "ed-ib small");
     close.title = t("editor.close");
     close.innerHTML = `<svg viewBox="0 0 24 24"><path d="${mdiClose}"/></svg>`;
@@ -73,17 +75,20 @@ export class HouseTypes {
     const made = () => m.starterPlan(s.id, { width: this.size.width, depth: this.size.depth, mirror: this.size.mirror }, this.size.furnished);
     const show = () => this.host.preview(made());
     const num = (key: "width" | "depth", label: string) => {
-      const input = el("input", "ed-in num");
+      const L = this.host.lengths();
       const [lo, hi] = key === "width" ? [range.minWidth, range.maxWidth] : [range.minDepth, range.maxDepth];
-      Object.assign(input, { type: "number", step: "0.1", min: String(lo), max: String(hi), value: String(own[key]), title: `${lo}–${hi} m` });
-      input.inputMode = "decimal";
-      input.onchange = () => {
-        const v = Number(input.value);
-        this.size[key] = isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : own[key];
-        input.value = String(Math.round(this.size[key] * 100) / 100);
-        show();
-      };
-      return el("label", "ed-houses-num", label, input, "m");
+      const input = lengthField(L, {
+        value: own[key], step: 0.1, min: lo, max: hi, title: L.units === "metric" ? `${L.box(lo)}–${L.box(hi)} m` : `${L.text(lo)} – ${L.text(hi)}`,
+        set: (v) => {
+          if (!v) return false;
+          this.size[key] = Math.min(hi, Math.max(lo, v));
+          show();
+          return this.size[key];
+        },
+        say: (text) => this.host.status(text),
+      });
+      // feet and inches carry their own marks
+      return el("label", "ed-houses-num", label, input, L.units === "metric" ? "m" : null);
     };
     const thumb = () => this.el.querySelector<HTMLElement>(".ed-house.on span");
     let side: HTMLElement;

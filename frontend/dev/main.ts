@@ -6,6 +6,7 @@
 //   ?plan=catalog[&cat=<category>]  every built-in item in a labelled grid
 //   ?theme=day|night  ?walls=smart|low|full  ?floor=<index>  ?quality=low|medium|high|ultra  ?stats  ?bench
 //   ?weather=rainy|snowy|pouring|fog|lightning-rainy|none  ?where=<area id> (where Alex is)  ?leak
+//   ?units=mi  a Home Assistant set to miles (feet and inches in the editor)
 import "../src/compat";
 import { createConnection, createLongLivedTokenAuth, subscribeEntities, type Connection } from "home-assistant-js-websocket";
 import { emptyPlan, normalizePlan, type Plan } from "../src/model/plan";
@@ -129,6 +130,7 @@ async function main(): Promise<void> {
     where: q.get("where") ?? undefined,
     leak: q.has("leak"),
   });
+  if (q.has("units") && hass.config) hass.config.unit_system = { length: q.get("units")! };
   set(hass);
   const floor = q.get("floor");
   if (floor !== null) view.showFloor(Number(floor));
