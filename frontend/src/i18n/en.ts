@@ -572,6 +572,10 @@ export const EN = {
   "furniture.water_heater": "Water heater",
   "furniture.smart_speaker": "Smart speaker",
   "furniture.stairs": "Stairs",
+  "furniture.stairs_l": "L-shaped stairs",
+  "furniture.stairs_u": "U-shaped stairs",
+  "furniture.stairs_winder": "Winder stairs",
+  "furniture.stairs_spiral": "Spiral stairs",
   "furniture.column": "Column",
 
   // ---------------------------------------------------------------- smart locks

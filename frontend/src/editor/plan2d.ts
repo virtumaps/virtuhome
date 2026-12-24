@@ -8,7 +8,7 @@ import {
   mdiRuler, mdiVectorPolylinePlus, mdiWindowClosedVariant,
 } from "@mdi/js";
 import { area, bounds, labelPoint, pointInPolygon, segmentDistance } from "../model/geom";
-import { groundOf, newId, splitEdge, type Fence, type Floor, type FloorBackground, type Opening, type Plan, type Room, type Vec2 } from "../model/plan";
+import { groundOf, newId, splitEdge, type Fence, type Floor, type FloorBackground, type Furniture, type Opening, type Plan, type Room, type Vec2 } from "../model/plan";
 import { layoutWalls } from "../model/walls";
 import { levelOf, openingSteps, stepCount } from "../model/levels";
 import { isRaised, outdoorTop, SLAB } from "../scene/build";
@@ -16,6 +16,7 @@ import { newArea, stepBlocks, type NewAreaKind } from "../scene/areas";
 import { areaColour } from "../scene/paving";
 import { FLOOR_FINISHES, type FinishDef } from "../scene/finishes";
 import { CEILING_LAMPS, furnitureType } from "../scene/furniture-lib";
+import { isStairs, stairLayout } from "../scene/stairs";
 import { fenceStyle } from "../scene/fences";
 import { styleOf } from "../scene/joinery";
 import { greyPixels, imageCorners, insideImage, placeImage, prepareImage, rescale } from "./background";
@@ -520,16 +521,18 @@ export class Plan2D {
       const high = (x.y ?? def.y ?? 0) > 0.3 || CEILING_LAMPS.has(x.type);
       const g = el("g", { class: `p2-item${sel?.kind === "furniture" && sel.id === x.id ? " sel" : ""}${def.category === "lights" ? " lamp" : ""}${high ? " high" : ""}`, "data-kind": "furniture", "data-id": x.id });
       const [cx, cy] = this.toScreen([x.x, x.z]);
-      const round = def.build(x.w, x.d, x.h).every((p) => p.shape !== "box") || CEILING_LAMPS.has(x.type);
-      if (round) g.append(el("ellipse", { cx, cy, rx: Math.max(3, (x.w / 2) * this.s), ry: Math.max(3, (x.d / 2) * this.s) }));
+      const stairs = isStairs(x.type);
+      const round = !stairs && (def.build(x.w, x.d, x.h).every((p) => p.shape !== "box") || CEILING_LAMPS.has(x.type));
+      if (stairs) this.drawStairs(g, x, cx, cy);
+      else if (round) g.append(el("ellipse", { cx, cy, rx: Math.max(3, (x.w / 2) * this.s), ry: Math.max(3, (x.d / 2) * this.s) }));
       else g.append(el("rect", { x: cx - (x.w / 2) * this.s, y: cy - (x.d / 2) * this.s, width: Math.max(2, x.w * this.s), height: Math.max(2, x.d * this.s), rx: 2 }));
       // the front edge, so it is clear which way it faces
-      if (!round) g.append(el("line", { x1: cx - (x.w / 2) * this.s + 2, y1: cy + (x.d / 2) * this.s - 2, x2: cx + (x.w / 2) * this.s - 2, y2: cy + (x.d / 2) * this.s - 2, class: "p2-front" }));
+      if (!round && !stairs) g.append(el("line", { x1: cx - (x.w / 2) * this.s + 2, y1: cy + (x.d / 2) * this.s - 2, x2: cx + (x.w / 2) * this.s - 2, y2: cy + (x.d / 2) * this.s - 2, class: "p2-front" }));
       g.setAttribute("transform", `rotate(${x.rotation} ${cx} ${cy})${x.mirror ? ` translate(${cx * 2} 0) scale(-1 1)` : ""}`);
-      // a name only where it fits inside the piece (or when it is selected)
+      // a name only where it fits inside the piece (or when it is selected); stairs show what they are
       const isSel = sel?.kind === "furniture" && sel.id === x.id;
       const name = t(def.label);
-      if (isSel || Math.max(x.w, x.d) * this.s > name.length * 5.6 + 8) {
+      if (isSel || (!stairs && Math.max(x.w, x.d) * this.s > name.length * 5.6 + 8)) {
         layers.labels.append(el("text", { x: cx, y: cy + 3, class: `p2-item-label${isSel ? " sel" : ""}`, "text-anchor": "middle" }, name));
       }
       layers.items.append(g);
@@ -1799,6 +1802,17 @@ export class Plan2D {
     this.setTool("select");
   }
 
+  /** Stairs as plans draw them: every step, and an arrow from the bottom one up to the top one. */
+  private drawStairs(g: SVGElement, x: Furniture, cx: number, cy: number): void {
+    const at = ([px, pz]: Vec2) => `${(cx + px * this.s).toFixed(1)},${(cy + pz * this.s).toFixed(1)}`;
+    const { steps, path } = stairLayout(x);
+    for (const step of steps) g.append(el("polygon", { points: step.pts.map(at).join(" ") }));
+    const [a, b] = path.slice(-2), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, head = Math.min(0.14, x.w / 6);
+    const barb = (k: number): Vec2 => [b[0] - ux * head + uz * head * k, b[1] - uz * head - ux * head * k];
+    g.append(el("polyline", { points: path.map(at).join(" "), class: "p2-up" }), el("polyline", { points: [barb(0.7), b, barb(-0.7)].map(at).join(" "), class: "p2-up" }));
+  }
+
   private drawFenceLine(g: SVGGElement, fence: Fence, selected: boolean): void {
     const def = fenceStyle(fence.style);
     const colour = fence.color ?? def.color ?? (def.paint.includes("blackMetal") ? "#2b2c2e" : def.paint.includes("metal") ? "#9aa0a6" : fence.style === "brick_wall" ? "#a65d44" : fence.style === "glass" ? "#7fb6d1" : "#b8874f");
@@ -2003,12 +2017,17 @@ export const PLAN2D_CSS = /* css */ `
 .p2-hit { fill: transparent; cursor: ew-resize; }
 .p2-op.sel .p2-hit { fill: rgba(47,124,246,0.22); }
 .p2-item { cursor: move; }
-.p2-item rect, .p2-item ellipse { fill: rgba(255,255,255,0.78); stroke: #6b6f78; stroke-width: 1; }
-.vh-root:not(.day) .p2-item rect, .vh-root:not(.day) .p2-item ellipse { fill: rgba(40,46,58,0.85); stroke: #9aa3b2; }
+.p2-item rect, .p2-item ellipse, .p2-item polygon { fill: rgba(255,255,255,0.78); stroke: #6b6f78; stroke-width: 1; }
+.p2-item polygon { stroke-linejoin: round; }
+.vh-root:not(.day) .p2-item rect, .vh-root:not(.day) .p2-item ellipse, .vh-root:not(.day) .p2-item polygon { fill: rgba(40,46,58,0.85); stroke: #9aa3b2; }
 .p2-item.lamp ellipse { fill: rgba(245,184,61,0.5); }
 .p2-item.high rect, .p2-item.high ellipse { stroke-dasharray: 4 3; fill-opacity: 0.45; }
 .p2-item-label.sel { font-weight: 700; fill: #2f7cf6; }
 .p2-item.sel rect, .p2-item.sel ellipse { stroke: #2f7cf6; stroke-width: 2; }
+.p2-item.sel polygon { stroke: #2f7cf6; stroke-width: 1.5; }
+.p2-up { fill: none; stroke: #6b6f78; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.vh-root:not(.day) .p2-up { stroke: #9aa3b2; }
+.p2-item.sel .p2-up { stroke: #2f7cf6; }
 .p2-front { stroke: #6b6f78; stroke-width: 2; }
 .p2-item-label { fill: #555; font-size: 9px; pointer-events: none; }
 .vh-root:not(.day) .p2-item-label { fill: #c9d0db; }

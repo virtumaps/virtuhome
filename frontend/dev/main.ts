@@ -4,6 +4,7 @@
 //   ?plan=demo|<file>     the demo house, or a plan JSON from dev/plans/<file>.json
 //   ?plan=empty           no home yet (the first run), in a Home Assistant with the demo home's areas and devices
 //   ?plan=catalog[&cat=<category>]  every built-in item in a labelled grid
+//   ?plan=stairs          stairs that turn, each in a two-storey hall of its own
 //   ?theme=day|night  ?walls=smart|low|full  ?floor=<index>  ?quality=low|medium|high|ultra  ?stats  ?bench
 //   ?weather=rainy|snowy|pouring|fog|lightning-rainy|none  ?where=<area id> (where Alex is)  ?leak
 //   ?units=mi  a Home Assistant set to miles (feet and inches in the editor)
@@ -17,6 +18,7 @@ import { VhView } from "../src/ui/view";
 import type { WallMode, Quality } from "../src/scene/viewer";
 import { DEMO_PLAN } from "../src/demo/plan";
 import { catalogPlan } from "./catalog-plan";
+import { stairsPlan } from "./stairs-plan";
 import { showCards } from "./cards";
 import { demoEdits, demoHass } from "../src/demo/hass";
 import { importRoomPlan } from "../src/import/roomplan";
@@ -43,6 +45,7 @@ async function loadPlan(): Promise<Plan> {
   if (name === "empty") return emptyPlan();
   // ?plan=catalog[&cat=plants]: every built-in item, labelled
   if (name === "catalog") return catalogPlan(q.get("cat"));
+  if (name === "stairs") return stairsPlan();
   const res = await fetch(`/dev/plans/${name}.json`);
   return normalizePlan(await res.json());
 }

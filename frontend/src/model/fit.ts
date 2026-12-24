@@ -5,7 +5,7 @@
 import { bounds, dist, dot, norm, pointInPolygon, sub } from "./geom";
 import { layoutWalls, type WallSegment } from "./walls";
 import type { Floor, Plan, Vec2 } from "./plan";
-import { FURNITURE } from "../scene/furniture-lib";
+import { isStairs } from "../scene/stairs";
 
 export interface Fit {
   /** Outside width and depth (m), from the outside face of the walls. */
@@ -24,7 +24,6 @@ const NEAR = 0.35;
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 || 0;
 const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
-const isStairs = (type: string) => FURNITURE[type]?.family === "stairs";
 
 /**
  * New lengths adding up to `total`: all in proportion, except that when shrinking none goes below
@@ -246,8 +245,9 @@ function mirrorFloor(f: Floor, s: number): void {
   for (const x of f.furniture) {
     x.x = r3(s - x.x);
     x.rotation = turn(x.rotation);
-    if (isStairs(x.type)) x.balustrade_side = x.balustrade_side === "both" ? "both" : x.balustrade_side === "left" ? "right" : "left";
-    else x.mirror = !x.mirror;
+    if (x.type !== "stairs") x.mirror = !x.mirror;
+    // the right-hand side going up is the left-hand one now (unset, it follows the turn of stairs that turn)
+    if (x.type === "stairs" || (isStairs(x.type) && x.balustrade_side)) x.balustrade_side = x.balustrade_side === "both" ? "both" : x.balustrade_side === "left" ? "right" : "left";
   }
   for (const d of f.devices) {
     d.x = r3(s - d.x);

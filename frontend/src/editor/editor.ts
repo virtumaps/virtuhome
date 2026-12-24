@@ -22,7 +22,8 @@ import { valueText } from "../live/readings";
 import { areaScenes, idList, MAX_SCENES, needsDetails, runnable } from "../live/scenes";
 import { roomTrackers, sourcesOf } from "../live/presence";
 import { canInflate, ROBOT_DOMAINS, robotSources } from "../live/robots";
-import { BALUSTRADE_DEFAULT, BALUSTRADE_MATERIALS, BALUSTRADES, CAR_TYPES, carModel, CATEGORIES, EV_TYPES, FURNITURE, furnitureName, isUpholstered, styleOptions, type BalustradeMaterial, type BalustradeStyle, type Category } from "../scene/furniture-lib";
+import { CAR_TYPES, carModel, CATEGORIES, EV_TYPES, FURNITURE, furnitureName, isUpholstered, styleOptions, type Category } from "../scene/furniture-lib";
+import { BALUSTRADE_DEFAULT, BALUSTRADE_MATERIALS, balustradeOf, BALUSTRADES, balustradeSide, isStairs, moveTurn, STAIR_SHAPES, stairLayout, turnRange, type BalustradeMaterial, type BalustradeStyle } from "../scene/stairs";
 import { finishPreview } from "../scene/textures";
 import { EXTERIOR_FINISHES, FLOOR_FINISHES, FURNITURE_SWATCHES, JOINERY_FINISHES, JOINERY_SWATCHES, PAINT_SWATCHES, ROOF_COVERINGS, ROOF_SWATCHES, TRIM_SWATCHES, UPHOLSTERY, WALL_FINISHES, type FinishDef, type Swatch } from "../scene/finishes";
 import {
@@ -2443,7 +2444,7 @@ export class Editor {
       this.colourPicker(garden ? FENCE_SWATCHES : FURNITURE_SWATCHES, x.color, (c) => named(t("editor.furniture.recolour"))((y) => (y.color = c)), t("editor.original")),
       isUpholstered(x.type) ? h("div", { class: "ed-sub" }, t("editor.furniture.upholstery")) : null,
       isUpholstered(x.type) ? this.finishChips(UPHOLSTERY, finish, (k) => named(t("editor.furniture.reupholster"))((y) => (y.finish = k as Furniture["finish"])), x.color) : null,
-      ...(def?.family === "stairs" ? this.balustradeRows(x, named) : []),
+      ...(isStairs(x.type) ? [...this.stairRows(x, reshape), ...this.balustradeRows(x, named)] : []),
       ...(garden ? this.gardenRows(x, named) : []),
       ...(GANG_TYPES.has(x.type) ? this.gangRows(x, upd, reshape) : []),
       (garden && !POST_TYPES.has(x.type)) || GANG_TYPES.has(x.type) ? null : h("div", { class: "ed-row" }, h("label", {}, EV_TYPES.has(x.type) ? t("editor.charger") : POST_TYPES.has(x.type) ? t("editor.furniture.postSensor") : t("editor.furniture.linkedTo")),
@@ -2532,11 +2533,33 @@ export class Editor {
     ];
   }
 
+  /** Stairs that turn: which way, after how many steps, and how wide a flight is. */
+  private stairRows(x: Furniture, reshape: (label: string) => (fn: (y: Furniture) => void) => void): (HTMLElement | null)[] {
+    const shape = STAIR_SHAPES[x.type];
+    if (shape === "straight") return [];
+    const { before, flight } = stairLayout(x);
+    const [least, most] = turnRange(x);
+    const way = (label: string, mirror: boolean) => h("button", {
+      class: `ed-chip${!!x.mirror === mirror ? " on" : ""}`, onclick: () => !!x.mirror !== mirror && reshape(t("editor.stairs.turnOtherWay"))((y) => (y.mirror = mirror)),
+    }, label);
+    const step = (label: string, title: string, by: number) => h("button", {
+      class: "ed-btn ghost small", title, "aria-label": title, disabled: before + by < least || before + by > most,
+      onclick: () => reshape(t("editor.stairs.moveTheTurn"))((y) => moveTurn(y, before + by)),
+    }, label);
+    return [
+      h("div", { class: "ed-row" }, h("label", {}, t("editor.stairs.turns")), way(t("editor.houses.left"), true), way(t("editor.houses.right"), false)),
+      shape === "spiral" ? null : h("div", { class: "ed-row" }, h("label", {}, t("editor.stairs.before")),
+        step("−", t("editor.stairs.fewer"), -1), h("b", {}, String(before)), step("+", t("editor.stairs.more"), 1)),
+      shape === "spiral" ? null : h("div", { class: "ed-row" }, h("label", {}, t("editor.stairs.width")),
+        this.length({ value: flight, step: 0.05, min: 0.3, set: (v) => v !== null && reshape(t("editor.furniture.resize"))((y) => (y.flight = v)) })),
+    ];
+  }
+
   /** Stairs: the balustrade's style, what it is made of, and which side it is on. */
   private balustradeRows(x: Furniture, named: (label: string) => (fn: (y: Furniture) => void) => void): (HTMLElement | null)[] {
-    const style = x.balustrade ?? "none";
+    const style = balustradeOf(x.type, x);
     const material = x.balustrade_material ?? (style === "none" ? "primed" : BALUSTRADE_DEFAULT[style]);
-    const side = x.balustrade_side ?? "right";
+    const side = balustradeSide(x);
     const chip = (label: string, on: boolean, onclick: () => void) => h("button", { class: `ed-chip${on ? " on" : ""}`, onclick: () => !on && onclick() }, label);
     const sides: [NonNullable<Furniture["balustrade_side"]>, string][] = [["left", t("editor.houses.left")], ["right", t("editor.houses.right")], ["both", t("editor.balustrade.both")]];
     return [
@@ -2547,7 +2570,8 @@ export class Editor {
       style !== "none" ? h("div", { class: "ed-chips" }, ...Object.entries(BALUSTRADE_MATERIALS).map(([k, m]) =>
         h("button", { class: `ed-chip${material === k ? " on" : ""}`, onclick: () => material !== k && named(t("editor.balustrade.nameBalustradeOn", { name: t(m.label) }))((y) => (y.balustrade_material = k as BalustradeMaterial)) },
           h("i", { style: `background:${hexOf(m.color)}` }), t(m.label)))) : null,
-      style !== "none" ? h("div", { class: "ed-row" }, h("label", {}, t("editor.balustrade.sideGoingUp")),
+      // a spiral's is round its outside
+      style !== "none" && STAIR_SHAPES[x.type] !== "spiral" ? h("div", { class: "ed-row" }, h("label", {}, t("editor.balustrade.sideGoingUp")),
         ...sides.map(([k, label]) => chip(label, side === k, () => named(t("editor.balustrade.moveTheBalustradeOf"))((y) => (y.balustrade_side = k))))) : null,
     ];
   }
@@ -2652,6 +2676,12 @@ export class Editor {
       y.w = Math.abs(y.w - w) / w < 0.4 ? y.w : w;
       y.d = d;
       y.h = hh;
+      if (isStairs(type)) {
+        // they still climb to the same floor, in the new shape's own size
+        y.h = x.h;
+        y.w = w;
+        delete y.turn_at;
+      }
       y.type = type;
       if (def.y !== undefined) y.y = def.y;
       else delete y.y;
@@ -3667,6 +3697,8 @@ export class Editor {
     const at = labelPoint(space.points);
     const item: Furniture = { id: newId("f"), type, x: at[0], z: at[1], rotation: 0, w: def.size[0], d: def.size[1], h: def.size[2] };
     if (def.y) item.y = def.y;
+    // stairs climb to the floor above, from a room a few steps up or down too
+    if (isStairs(type)) item.h = Math.max(1, Math.round((this.plan.floors[fi].height - levelOf(space as Room)) * 1000) / 1000);
     // a bin starts in the colours its waste's bins have in this country
     const waste = wasteKind(item);
     if (waste) [item.color, item.trim] = binColours(this.country(), waste);

@@ -25,7 +25,7 @@ const CATALOG: Record<string, string> = {
   toiletUnit: "wc", washbasin: "washbasin", washbasinWithCabinet: "washbasin", bath: "bathtub", fittedBath: "bathtub", shower: "shower",
   clothesWasher: "washer", cooker: "stove", dishwasher: "dishwasher", fridge: "fridge", fridgeFreezer: "fridge",
   kitchenCabinet: "kitchen", kitchenUpperCabinet: "kitchen_wall", sink: "sink",
-  staircase: "stairs", curveStaircase: "stairs", spiralStaircase: "stairs", plant: "plant", flowers: "flowers", frame: "picture",
+  staircase: "stairs", curveStaircase: "stairs", spiralStaircase: "stairs_spiral", plant: "plant", flowers: "flowers", frame: "picture",
   laptop: "laptop", electricRadiator: "radiator", hotWaterRadiator: "radiator", texturableBox: "column", texturableCylinder0: "column",
   floorUplight: "lamp_floor", spotlight: "lamp_wall", pendantLamp: "lamp_pendant", workLamp: "lamp_table", wallUplight: "lamp_wall",
   lamp: "light", blind: "blind", curtains: "curtains", railing: "curtains",

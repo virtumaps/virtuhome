@@ -49,6 +49,8 @@ repository's docs.
 
 What the core offers (`frontend/src/ext/api.ts`):
 
+- **No three.js for extensions.** Handing over the `THREE` namespace as a value would keep every part of the
+  library in what each tablet loads (184 kB more); a test checks that it stays out.
 - **Sources.** An integration that brings extensions registers an `ExtensionSource` from its own
   frontend module, `(window.virtuhomeSources ||= []).push(source)`, before or after the core loads
   (the core turns the array into an object whose `push` registers at once, with `apiVersion`).
@@ -117,6 +119,9 @@ styles can be swapped. Patios, paths, driveways and decks are textured to order 
 `scene/paving-tex.ts` lays the units out over a tile that repeats exactly and draws each unit's face.
 An area's texture runs along its longest edge (or at its angle to it) through the mesh's `uvFrame`.
 `scene/areas.ts` works out a raised area's open edges, steps, border and railing runs.
+Stairs (`scene/stairs.ts`) are a furniture family too: `stairLayout` says where every step is, and the 3D
+steps, the stairwell in the floor above (`stairwells` in `scene/build.ts`), the 2D plan's symbol and the
+balustrade all follow it, so a new shape is one more layout. `?plan=stairs` in the dev harness shows them all.
 Garden buildings and planters (`scene/garden.ts`) are furniture types whose options (a pergola's
 top, a shed's roof, door, windows and trim, a planter's material and plants) are fields of the piece;
 a shed with its door in the gable end is described front towards +x and drawn with `Part.turn`. The editor's 2D plan is `editor/plan2d.ts` (SVG, redrawn per frame while

@@ -7,9 +7,10 @@
 // same family can be swapped for each other in the editor (a sofa for a corner sofa).
 import type { Furniture } from "../model/plan";
 import type { Upholstery } from "./finishes";
-import { t, type Key, type PlainKey } from "../i18n";
+import { t, type PlainKey } from "../i18n";
 import { GARDEN_FURNITURE } from "./garden";
 import { DEVICE_FURNITURE } from "./devices";
+import { STAIR_FURNITURE } from "./stairs";
 
 export type Role =
   | "wood" | "woodDark" | "fabric" | "fabricDark" | "cushion" | "white" | "metal" | "dark"
@@ -32,9 +33,10 @@ export interface Part {
   /**
    * box; cyl (a cylinder, cone or disc); ball (an ellipsoid); prism (a roof-like ridge along x);
    * hull (a side outline extruded across x: a car's body); hip (a hipped roof: a ridge along x,
-   * sloping down to all four sides, a pyramid when the ridge is 0).
+   * sloping down to all four sides, a pyramid when the ridge is 0); plate (a convex outline seen from
+   * above, extruded up: a winder's tread).
    */
-  shape: "box" | "cyl" | "ball" | "prism" | "hull" | "hip";
+  shape: "box" | "cyl" | "ball" | "prism" | "hull" | "hip" | "plate";
   x: number;
   y: number;
   z: number;
@@ -55,7 +57,10 @@ export interface Part {
   shear?: number;
   /** Upright cylinders: how far the top end sits from the bottom one along x and z (a splayed leg). */
   lean?: [number, number];
-  /** Hulls: the outline seen from the side, as [along z, up y] in 0..1 of the part's depth and height. */
+  /**
+   * Hulls: the outline seen from the side, as [along z, up y] in 0..1 of the part's depth and height.
+   * Plates: seen from above, as [along x, along z] in 0..1 of its width and depth.
+   */
   outline?: [number, number][];
   /** Hulls: how far each side leans in at the top (m), like a car's windows. */
   inset?: number;
@@ -66,6 +71,11 @@ export interface Part {
    * drawn with it towards +z (a shed whose door is in its gable end). All of a piece's parts or none.
    */
   turn?: boolean;
+  /**
+   * Turned round its own middle, in degrees as Furniture.rotation (a flight of stairs after the turn):
+   * `w`, `d` and `shear` are the part's own, before it is turned.
+   */
+  yaw?: number;
 }
 
 export type Category =
@@ -278,99 +288,6 @@ function applianceDisplay(w: number, d: number, h: number): Part {
 
 function cabinet(w: number, d: number, h: number, role: Role = "white", top: Role = "wood"): Part[] {
   return [box(0, 0.08, 0, w, h - 0.12, d, role), box(0, h - 0.04, 0.01, w, 0.04, d + 0.02, top), box(0, 0, -0.03, w - 0.04, 0.08, d - 0.06, "dark")];
-}
-
-function steps(w: number, d: number, h: number, item?: Furniture): Part[] {
-  const n = Math.max(3, Math.round(h / 0.19));
-  const run = d / n;
-  const rise = h / n;
-  const parts: Part[] = [];
-  // a wooden tread on each step, its nosing over the painted riser below
-  const tread = Math.min(0.03, rise / 3), nosing = Math.min(0.025, run / 6);
-  for (let i = 0; i < n; i++) {
-    // the bottom step is at the front (+z); every step is a solid block down to the floor. The top
-    // one stops a centimetre short, so it does not fight the floor of the storey above for pixels.
-    const top = i === n - 1 ? h - 0.01 : rise * (i + 1);
-    const z = d / 2 - run * (i + 0.5);
-    parts.push(box(0, 0, z, w, top - tread, run, "primed"));
-    parts.push(box(0, top - tread, z + nosing / 2, w, tread, run + nosing, "wood"));
-  }
-  const style = item?.balustrade;
-  if (item && style && style !== "none" && style in BALUSTRADES) parts.push(...balustrade(w, d, h, n, style, item));
-  return parts;
-}
-
-/** Balustrade styles and their names in the table. */
-export const BALUSTRADES = {
-  none: "balustrade.none", spindles: "balustrade.spindles", bars: "balustrade.bars", glass: "balustrade.glass", panel: "balustrade.panel",
-} as const satisfies Record<string, Key>;
-
-export const BALUSTRADE_MATERIALS = {
-  primed: { label: "balustrade.primed", role: "primed", color: 0xf3f2ee },
-  pine: { label: "balustrade.pine", role: "pine", color: 0xd9a865 },
-  softwood: { label: "balustrade.softwood", role: "softwood", color: 0xe6cfa3 },
-  oak: { label: "balustrade.oak", role: "oak", color: 0xc39a6c },
-  walnut: { label: "balustrade.walnut", role: "walnut", color: 0x6e4f38 },
-  black: { label: "balustrade.black", role: "blackMetal", color: 0x2a2b2e },
-  steel: { label: "balustrade.steel", role: "metal", color: 0xb9bec4 },
-} as const satisfies Record<string, { label: Key; role: Role; color: number }>;
-
-export type BalustradeStyle = keyof typeof BALUSTRADES;
-export type BalustradeMaterial = keyof typeof BALUSTRADE_MATERIALS;
-
-/** The material a balustrade style comes in unless changed. */
-export const BALUSTRADE_DEFAULT: Record<Exclude<BalustradeStyle, "none">, BalustradeMaterial> = {
-  spindles: "primed", bars: "black", glass: "steel", panel: "primed",
-};
-
-/**
- * Newels at both ends, a closed string over the ends of the steps, a handrail 90 cm above the
- * nosings, and spindles, bars, glass or a panel between them. Going up the stairs, "right" is +x.
- */
-function balustrade(w: number, d: number, h: number, n: number, style: Exclude<BalustradeStyle, "none">, item: Furniture): Part[] {
-  const role = BALUSTRADE_MATERIALS[item.balustrade_material ?? BALUSTRADE_DEFAULT[style]]?.role ?? "primed";
-  const run = d / n, rise = h / n;
-  const slope = -rise / run;
-  /** Height of the line through the nosings. */
-  const pitch = (z: number) => rise + (d / 2 - z) * (rise / run);
-  const side = item.balustrade_side ?? "right";
-  const flip = item.mirror ? -1 : 1;
-  const out: Part[] = [];
-  const post = 0.09, rail = 0.9;
-  const zb = d / 2 - 0.04; // bottom newel, 5 mm proud of the first step
-  const zt = -d / 2 + run - 0.04; // top newel, at the top step's nosing
-  const z0 = zt + post / 2, z1 = zb - post / 2;
-  const zc = (z0 + z1) / 2, len = z1 - z0;
-  const sloped = (x: number, y: number, pw: number, ph: number, r: Role, z = zc, l = len): Part => ({ ...box(x, y, z, pw, ph, l, r), shear: slope });
-  for (const s of side === "both" ? [1, -1] : [side === "left" ? -flip : flip]) {
-    const x = s * (w / 2 - 0.02);
-    out.push(box(x, 0, zb, post, pitch(zb) + rail + 0.08, post, role));
-    // the top newel rises through the stairwell to the landing's rail height
-    out.push(box(x, h - rise - 0.02, zt, post, rise + rail + 0.1, post, role));
-    // the string covers the ends of the steps and carries the balustrade; the handrail caps it
-    out.push(sloped(s * (w / 2 - 0.0025), pitch(zc) - 0.3, 0.065, 0.36, role));
-    out.push(sloped(x, pitch(zc) + rail - 0.06, 0.065, 0.06, role));
-    if (style === "spindles" || style === "bars") {
-      const t = style === "spindles" ? 0.035 : 0.016;
-      const k = Math.max(2, Math.round(len / (style === "spindles" ? 0.12 : 0.11)));
-      for (let i = 0; i < k; i++) {
-        const z = z0 + (len * (i + 0.5)) / k;
-        // from inside the string to inside the handrail
-        out.push(box(x, pitch(z) + 0.03, z, t, rail - 0.06, t, role));
-      }
-    } else if (style === "glass") {
-      const k = Math.max(1, Math.ceil(len / 1.2));
-      const gap = 0.03;
-      const pl = (len - gap * (k + 1)) / k;
-      for (let i = 0; i < k; i++) {
-        const z = z0 + gap + pl / 2 + i * (pl + gap);
-        out.push(sloped(x, pitch(z) + 0.08, 0.012, rail - 0.16, "glass", z, pl));
-      }
-    } else {
-      out.push(sloped(x, pitch(zc) + 0.04, 0.03, rail - 0.1, role));
-    }
-  }
-  return out;
 }
 
 function bed(w: number, d: number, h: number, upholstered = false): Part[] {
@@ -1062,7 +979,7 @@ export const FURNITURE: Record<string, FurnitureType> = {
   ...DEVICE_FURNITURE,
 
   // ---------------------------------------------------------------- structure
-  stairs: { label: "furniture.stairs", category: "structure", family: "stairs", size: [0.9, 3.0, 2.6], build: steps },
+  ...STAIR_FURNITURE,
   column: { label: "furniture.column", category: "structure", family: "column", size: [0.3, 0.3, 2.5], build: (w, d, h) => [box(0, 0, 0, w, h, d, "white")] },
 };
 

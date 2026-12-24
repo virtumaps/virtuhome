@@ -79,6 +79,9 @@ FURNITURE = vol.Schema(
         vol.Optional("entity", default=None): _ENTITY,
         # switches and sockets: the entity of each gang, left to right
         vol.Optional("gangs"): vol.Any(None, vol.All([_ENTITY], vol.Length(max=4))),
+        # stairs that turn: the steps before a U-shaped stairs' landing, and how wide a flight is
+        vol.Optional("turn_at"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=0, max=200))),
+        vol.Optional("flight"): vol.Any(None, _LENGTH),
     },
     extra=vol.ALLOW_EXTRA,
 )

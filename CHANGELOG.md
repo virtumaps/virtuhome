@@ -25,7 +25,13 @@
   this Home Assistant doesn't have are listed under **Check my setup**. A new home can start from one
   too (**I already have a home file**). Plan files from older versions still open.
 
+- **Stairs that turn**: under a staircase's **Style** there are now **L-shaped stairs** (a quarter landing),
+  **U-shaped stairs** (a half landing), **Winder stairs** and **Spiral stairs**. Each turns left or right, with
+  the turn after as many steps as you like and any balustrade, and the floor above opens in their shape.
+
 ### Changed
+- **Opens faster**: what a tablet downloads to show the house is a seventh smaller.
+- Stairs in the 2D plan show their steps, with an arrow going up.
 - **Restore points keep their floor plan pictures**: going back to a plan from before you removed or
   replaced a picture brings the picture back too.
 
@@ -35,6 +41,7 @@
   the screen. The page now keeps clear of the status bar, home bar and notch on every Home Assistant
   version, upright or sideways; so does a card that fills the screen (`fill`, or in a panel view),
   and the online demo.
+- New stairs are as tall as their storey, so they reach the floor above and open it; they were always 2.6 m.
 - Clicking a measurement in the 2D plan opens the box to type it again; it closed at once.
 - On a phone, the demo house behind a new home's first choices no longer shows a bar of its own over
   their heading.

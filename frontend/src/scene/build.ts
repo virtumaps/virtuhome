@@ -9,6 +9,7 @@ import { layoutWalls, OUTSIDE, type PlacedOpening, type WallLayout, type WallSeg
 import { levelOf, lowestLevel, openingSteps, partWayUp, type StepBlock } from "../model/levels";
 import { EXTERIOR_FINISHES, FLOOR_FINISHES, parseHex, UPHOLSTERY, WALL_FINISHES, type FinishDef } from "./finishes";
 import { baseHeight, CEILING_LAMPS, FURNITURE, furnitureType, paintRoles, type Part, type Role } from "./furniture-lib";
+import { isStairs, stairLayout } from "./stairs";
 import { Geo, ROOM_NONE, ROOM_OUTSIDE, type V3 } from "./geo";
 import { WALL_HANG, WALL_LIFT, WALL_TRIM } from "./materials";
 import { buildOpeningFixed, joineryLook, type OpeningInfo } from "./joinery";
@@ -426,10 +427,13 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   // wall of the storey below stands, whose face would lie in the same place and flicker with them
   opaque.useSurface("wall:paint");
   const belowWalls = new Map<number, WallSegment[]>();
-  for (const { hole, room, from } of wells) {
+  for (const well of wells) {
+    const { hole, room, from } = well;
     if (!belowWalls.has(from)) belowWalls.set(from, layoutWalls(plan.floors[from], plan.settings).walls);
     const below = belowWalls.get(from)!;
     const inWallBelow = (p: Vec2) => below.some((w) => segmentDistance(p, w.a, w.b).d < w.thickness / 2 + 0.02);
+    // the rest of the same stairs' well: no side where the two meet
+    const beside = wells.filter((w) => w !== well && w.from === from && w.stairs === well.stairs);
     const cx = hole.reduce((s, p) => s + p[0], 0) / hole.length;
     const cz = hole.reduce((s, p) => s + p[1], 0) / hole.length;
     hole.forEach((a, i) => {
@@ -445,6 +449,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
         const mid: Vec2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
         const ri = floor.rooms.findIndex((r) => pointInPolygon(mid, r.points));
         if (ri < 0 || (room >= 0 && ri !== room) || inWallBelow(mid)) continue;
+        if (beside.some((w) => pointInPolygon([mid[0] - n[0] * 0.01, mid[1] - n[2] * 0.01], w.hole))) continue;
         const fy = y0 + levelOf(floor.rooms[ri]);
         opaque.quad([p[0], fy - SLAB, p[1]], [q[0], fy - SLAB, q[1]], [q[0], fy, q[1]], [p[0], fy, p[1]], n, lin(pal.wallInner), ri);
       }
@@ -1052,9 +1057,24 @@ function flatFaces(p: Part): boolean[] {
   if (p.shape === "prism") return [true, true, true, false, false, false];
   if (p.shape === "ball" || p.shape === "hull") return [false, false, false, false, false, false];
   if (p.shape === "hip") return [false, false, true, false, false, false];
+  if (p.shape === "plate") return [false, false, true, true, false, false];
   if (p.axis === "x") return [true, true, false, false, false, false];
   if (p.axis === "z") return [false, false, false, false, true, true];
   return [false, false, true, (p.taper ?? 1) > 0.001, false, false];
+}
+
+/**
+ * A part turned a quarter, half or three quarters (Part.yaw) as the box it takes up in the piece's frame, for
+ * its faces to be compared with the others'. Turned by anything else (a spiral's rail) it shares none.
+ */
+function squared(p: Part): { box: Part; flat: boolean[]; odd: boolean } {
+  const flat = flatFaces(p);
+  if (!p.yaw) return { box: p, flat, odd: false };
+  const q = (((p.yaw / 90) % 4) + 4) % 4;
+  if (Math.abs(q - Math.round(q)) > 1e-6) return { box: p, flat: [false, false, false, false, false, false], odd: false };
+  const odd = Math.round(q) % 2 === 1;
+  // its own x- side faces z- after a quarter turn; opposite sides are flat alike
+  return odd ? { box: { ...p, w: p.d, d: p.w }, flat: [flat[4], flat[5], flat[2], flat[3], flat[0], flat[1]], odd } : { box: p, flat, odd };
 }
 
 /** A face's plane and its extent in the other two axes: [plane, u0, u1, v0, v1]. */
@@ -1074,17 +1094,17 @@ function faceRect(p: Part, f: number): [number, number, number, number, number] 
  */
 export function separateFaces(parts: Part[], raised = false): Part[] {
   const layer = new Uint8Array(parts.length * 6);
-  const flat = parts.map(flatFaces);
+  const sq = parts.map(squared);
   let any = false;
   for (let k = 1; k < parts.length; k++) {
     for (let f = 0; f < 6; f++) {
-      if (!flat[k][f]) continue;
+      if (!sq[k].flat[f]) continue;
       // the floor hides a bottom that stands on it
       if (f === 2 && parts[k].y <= 0.02 && !raised) continue;
-      const [pk, u0, u1, v0, v1] = faceRect(parts[k], f);
+      const [pk, u0, u1, v0, v1] = faceRect(sq[k].box, f);
       for (let j = 0; j < k; j++) {
-        if (!flat[j][f]) continue;
-        const [pj, a0, a1, b0, b1] = faceRect(parts[j], f);
+        if (!sq[j].flat[f]) continue;
+        const [pj, a0, a1, b0, b1] = faceRect(sq[j].box, f);
         if (Math.abs(pk - pj) > 0.001) continue;
         if (Math.min(u1, a1) - Math.max(u0, a0) <= 0.001 || Math.min(v1, b1) - Math.max(v0, b0) <= 0.001) continue;
         layer[k * 6 + f] = Math.max(layer[k * 6 + f], layer[j * 6 + f] + 1);
@@ -1096,11 +1116,14 @@ export function separateFaces(parts: Part[], raised = false): Part[] {
   return parts.map((p, k) => {
     const g = (f: number) => layer[k * 6 + f] * FACE_STEP;
     if (!layer.subarray(k * 6, k * 6 + 6).some((v) => v > 0)) return p;
+    // a part turned a quarter grows across its own depth where the piece's x is
+    const { odd } = sq[k];
+    const gx = g(0) + g(1), gz = g(4) + g(5);
     return {
       ...p,
-      x: p.x + (g(1) - g(0)) / 2, w: p.w + g(0) + g(1),
+      x: p.x + (g(1) - g(0)) / 2, w: p.w + (odd ? gz : gx),
       y: p.y - g(2), h: p.h + g(2) + g(3),
-      z: p.z + (g(5) - g(4)) / 2, d: p.d + g(4) + g(5),
+      z: p.z + (g(5) - g(4)) / 2, d: p.d + (odd ? gx : gz),
     };
   });
 }
@@ -1153,14 +1176,20 @@ export function addParts(opaque: Geo, parts: Part[], item: Furniture, bottom: nu
     return lin(pal.roles[role]);
   };
   // tops textured along the piece (a rug's pattern, a roof's courses), moving with it
-  const frameOf = (turned: boolean) => {
-    const [fc, fs] = turned ? [-s, c] : [c, s];
+  const frameOf = (deg: number) => {
+    const t = r + (deg * Math.PI) / 180, fc = Math.cos(t), fs = Math.sin(t);
     return { c: fc, s: fs, ou: item.x * fc + item.z * fs, ov: -item.x * fs + item.z * fc };
   };
-  const frames = [frameOf(false), frameOf(true)];
+  const frames = [frameOf(0), frameOf(90)];
   for (const p of parts) {
-    const tw = p.turn ? toWorldT : toWorld, rn = p.turn ? rotNT : rotN;
-    opaque.uvFrame = frames[p.turn ? 1 : 0];
+    let tw = p.turn ? toWorldT : toWorld, rn = p.turn ? rotNT : rotN;
+    opaque.uvFrame = p.yaw ? frameOf(p.yaw * mx) : frames[p.turn ? 1 : 0];
+    if (p.yaw) {
+      // turned round its own middle first (a flight of stairs after the turn)
+      const a = (p.yaw * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a), to = tw, dir = rn;
+      tw = (lx, ly, lz) => to(p.x + ca * (lx - p.x) - sa * (lz - p.z), ly, p.z + sa * (lx - p.x) + ca * (lz - p.z));
+      rn = (nx, ny, nz) => dir(ca * nx - sa * nz, ny, sa * nx + ca * nz);
+    }
     // the glass mesh keeps its one surface
     const g = p.role === "glass" && glass ? glass : opaque;
     if (g === opaque) g.useSurface(UPHOLSTERY_ROLES.has(p.role) ? `uph:${finish}` : `role:${p.role}`);
@@ -1190,6 +1219,8 @@ export function addParts(opaque: Geo, parts: Part[], item: Furniture, bottom: nu
       hipPart(g, p, tw, rn, col, room, gslot, elevated);
     } else if (p.shape === "hull") {
       hullPart(g, p, tw, rn, col, room, gslot, elevated);
+    } else if (p.shape === "plate") {
+      platePart(g, p, tw, rn, col, room, gslot, elevated);
     } else {
       lathe(g, p, tw, rn, col, room, gslot, elevated, low);
     }
@@ -1272,6 +1303,27 @@ function hullPart(g: Geo, p: Part, toWorld: ToWorld, rotN: RotN, col: V3, room: 
     // the bottom of something standing on the ground is never seen
     if (!elevated && ny < -0.99 && ya < p.y + 0.02) return;
     g.quad(toWorld(p.x - half(ya), ya, za), toWorld(p.x + half(ya), ya, za), toWorld(p.x + half(yb), yb, zb), toWorld(p.x - half(yb), yb, zb), rotN(0, ny, nz), col, room, -1, gslot);
+  });
+}
+
+/** A convex outline seen from above, extruded up (a winder's tread, a spiral stair's). */
+function platePart(g: Geo, p: Part, toWorld: ToWorld, rotN: RotN, col: V3, room: number, gslot: number, elevated: boolean): void {
+  const pts = (p.outline ?? []).map(([u, v]) => [p.x - p.w / 2 + u * p.w, p.z - p.d / 2 + v * p.d] as Vec2);
+  if (pts.length < 3) return;
+  const yb = p.y + p.h, turn = area(pts) > 0 ? 1 : -1;
+  const cap = (y: number, n: V3) => {
+    const ids = pts.map(([x, z]) => g.vertex(toWorld(x, y, z), n, col, room, -1, gslot));
+    for (let k = 1; k < ids.length - 1; k++) g.tri(ids[0], ids[k], ids[k + 1], n);
+  };
+  cap(yb, [0, 1, 0]);
+  if (elevated) cap(p.y, [0, -1, 0]);
+  const ao = p.y < 0.05 ? 0.86 : 1;
+  pts.forEach(([xa, za], i) => {
+    const [xb, zb] = pts[(i + 1) % pts.length];
+    const l = Math.hypot(xb - xa, zb - za);
+    if (l < 1e-6) return;
+    const n = rotN(((zb - za) / l) * turn, 0, (-(xb - xa) / l) * turn);
+    g.quad(toWorld(xa, p.y, za), toWorld(xb, p.y, zb), toWorld(xb, yb, zb), toWorld(xa, yb, za), n, col, room, -1, gslot, 1, 1, ao);
   });
 }
 
@@ -1431,18 +1483,20 @@ function area(pts: Vec2[]): number {
 
 /** An opening in a storey's floor over stairs coming up from below, in the room they arrive in (-1: any). */
 export interface Stairwell {
+  /** Convex; stairs that turn have several, side by side. */
   hole: Vec2[];
   room: number;
-  /** The storey the stairs stand on. */
+  /** The storey the stairs stand on, and the stairs. */
   from: number;
+  stairs: string;
 }
 
 /**
  * Stairwells: where stairs from a storey below come up, the floor of the room they arrive in (the
- * landing) opens over them; a room over their lower steps keeps its floor. A little wider than the
- * stairs and longer at their foot, so their balustrade rises through it; flush with their top step,
- * where the landing begins. Stairs reach the storey whose floor (or the arriving room's, stepped up
- * or down) their top meets: in a split-level house, not always the next one up.
+ * landing) opens over them, in their shape; a room over their lower steps keeps its floor. A little
+ * wider than the stairs and longer at their foot, so their balustrade rises through it; flush with
+ * their top step, where the landing begins. Stairs reach the storey whose floor (or the arriving
+ * room's, stepped up or down) their top meets: in a split-level house, not always the next one up.
  */
 export function stairwells(plan: Plan, floorIndex: number): Stairwell[] {
   const floor = plan.floors[floorIndex];
@@ -1451,17 +1505,17 @@ export function stairwells(plan: Plan, floorIndex: number): Stairwell[] {
   plan.floors.forEach((below, from) => {
     if (from >= floorIndex) return;
     for (const x of below.furniture) {
-      if (furnitureType(x.type).family !== "stairs") continue;
-      const hw = x.w / 2 + 0.04;
-      const r = (x.rotation * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-      const at = ([lx, lz]: Vec2): Vec2 => [x.x + c * lx - s * lz, x.z + s * lx + c * lz];
+      if (!isStairs(x.type)) continue;
+      const lay = stairLayout(x);
+      const r = (x.rotation * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), mx = x.mirror ? -1 : 1;
+      const at = ([lx, lz]: Vec2): Vec2 => [x.x + c * lx * mx - s * lz, x.z + s * lx * mx + c * lz];
       const roomAt = (p: Vec2) => floor.rooms.findIndex((rm) => pointInPolygon(p, rm.points));
       // where you step off the top, else over the top step
-      const arrive = roomAt(at([0, -x.d / 2 - 0.25]));
-      const room = arrive >= 0 ? arrive : roomAt(at([0, -x.d / 2 + 0.1]));
+      const arrive = roomAt(at(lay.off));
+      const room = arrive >= 0 ? arrive : roomAt(at(lay.over));
       const top = below.elevation + pieceBottom(below, x) + x.h;
       if (Math.abs(top - floor.elevation - levelOf(floor.rooms[room])) > 0.35) continue;
-      out.push({ hole: ([[-hw, -x.d / 2], [hw, -x.d / 2], [hw, x.d / 2 + 0.04], [-hw, x.d / 2 + 0.04]] as Vec2[]).map(at), room, from });
+      for (const hole of lay.wells) out.push({ hole: hole.map(at), room, from, stairs: x.id });
     }
   });
   return out;

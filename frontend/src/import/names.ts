@@ -4,7 +4,7 @@ import { FURNITURE } from "../scene/furniture-lib";
 
 /** Type names other programs use for one of ours. */
 const ALIASES: Record<string, string> = {
-  sofa_u: "sofa_l", corner_bench: "bench", bar_stool: "stool_bar", worktop: "kitchen", stairs_u: "stairs",
+  sofa_u: "sofa_l", corner_bench: "bench", bar_stool: "stool_bar", worktop: "kitchen",
   lamp_spot: "lamp_spots", lamp_panel: "lamp_ceiling", bathtub: "bathtub", toilet: "wc", oven: "kitchen_tall",
   cooker: "stove", hob: "stove", tv: "tv_board", bookshelf: "bookcase", cupboard: "tall_cabinet", box: "column",
 };
@@ -104,6 +104,7 @@ const NAMES: [RegExp, string | ((p: PieceInfo) => string)][] = [
   [/shoe/, "shoe_rack"],
   [/laptop/, "laptop"],
   [/monitor|computer|screen/, "monitor"],
+  [/spiral stair|wendeltreppe|spindeltreppe|colimacon|escalera de caracol|chiocciola|spiltrap/, "stairs_spiral"],
   [/stair|treppe|escalier|escalera|scala|trap\b/, "stairs"],
   [/column|pillar|saule|colonne|columna|colonna/, "column"],
   [/bicycle|bike|fahrrad|velo|bicicleta/, "bicycle"],

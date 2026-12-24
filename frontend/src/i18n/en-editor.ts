@@ -574,6 +574,14 @@ export const EN_EDITOR = {
   "editor.garden.planting": "Planting",
   "editor.garden.plantingIn": "Planting in",
 
+  // ---------------------------------------------------------------- the editor: stairs
+  "editor.stairs.turns": "Turns",
+  "editor.stairs.before": "Steps before the turn",
+  "editor.stairs.fewer": "One step fewer before the turn",
+  "editor.stairs.more": "One step more before the turn",
+  "editor.stairs.width": "Stair width",
+  "editor.stairs.turnOtherWay": "Turn the other way",
+  "editor.stairs.moveTheTurn": "Move the turn of",
   // ---------------------------------------------------------------- the editor: balustrade
   "editor.balustrade.both": "Both",
   "editor.balustrade.balustrade": "Balustrade",

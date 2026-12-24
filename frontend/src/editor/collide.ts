@@ -5,6 +5,7 @@
 import type { Plan, Vec2 } from "../model/plan";
 import { layoutWalls } from "../model/walls";
 import { baseHeight, furnitureType } from "../scene/furniture-lib";
+import { isStairs } from "../scene/stairs";
 
 /** A box standing on the plan: its middle, the unit direction of its width, half sizes, bottom and top. */
 interface Box {
@@ -77,12 +78,17 @@ function partBoxes(item: Plan["floors"][number]["furniture"][number], storeyHeig
   const s = Math.sin(r);
   const mx = item.mirror ? -1 : 1;
   const base = baseHeight(item, storeyHeight);
-  return def.build(item.w, item.d, item.h)
+  // stairs that turn need the piece itself for where they turn, but no balustrade
+  return def.build(item.w, item.d, item.h, isStairs(item.type) ? { ...item, balustrade: "none" } : undefined)
     .filter((p) => p.w > 0.005 && p.d > 0.005 && p.h > 0)
-    .map((p) => ({
-      cx: c * p.x * mx - s * p.z, cz: s * p.x * mx + c * p.z, ux: c, uz: s,
-      hw: p.w / 2, hd: p.d / 2, y0: base + p.y, y1: base + p.y + p.h,
-    }));
+    .map((p) => {
+      // a part turned round its own middle (a flight of stairs after the turn)
+      const a = ((p.yaw ?? 0) * Math.PI) / 180, ax = Math.cos(a) * mx, az = Math.sin(a);
+      return {
+        cx: c * p.x * mx - s * p.z, cz: s * p.x * mx + c * p.z, ux: c * ax - s * az, uz: s * ax + c * az,
+        hw: p.w / 2, hd: p.d / 2, y0: base + p.y, y1: base + p.y + p.h,
+      };
+    });
 }
 
 function reachOf(boxes: Box[]): number {

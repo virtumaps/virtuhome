@@ -533,6 +533,24 @@ everything in it move up or down; the ceiling stays where it is. A door or openi
 another level stands on the higher floor, with steps down into the lower room, as wide as the opening
 (a step for every 18 cm or so). For a longer flight, add **Stairs**.
 
+**Stairs:** add **Stairs** to a room (**Add furniture and decor** → search "stairs"). They are as tall
+as the storey, and the floor above opens over them. In the 2D plan an arrow runs from the bottom step
+to the top one. Pick how they turn under **Style**:
+- **Stairs**: one straight flight.
+- **L-shaped stairs**: a quarter turn at a landing.
+- **U-shaped stairs**: back on themselves at a half landing.
+- **Winder stairs**: a quarter turn on three wedge-shaped steps, as in many terraced houses.
+- **Spiral stairs**: round a pole.
+
+Stairs that turn have a few settings more:
+- **Turns**: **Left** or **Right** on the way up.
+- **Steps before the turn**: **−** and **+** move the turn. Winders can be right at the bottom or the
+  top. L-shaped and winder stairs get longer on one side as they get shorter on the other, and their
+  corner stays where it is; their **Width** and **Depth** do the same job.
+- **Stair width**: how wide each flight is.
+- **Balustrade**: starts on the inside of the turn; **Side going up** changes it. A spiral's goes
+  round the outside.
+
 For an upstairs, [add a floor](#storeys): the floor below shows faintly in the 2D plan, to draw the
 new floor's rooms over.
 
@@ -843,7 +861,7 @@ Tap a room in 3D (or **Show** in **Rooms**):
 
 Tap a piece of furniture for its **Style** (swap a sofa for a corner sofa, keeping where it stands),
 **Colour**, **Upholstery**, **Width**, **Depth**, **Height**, **Above floor**, **Turn** and mirror,
-**Duplicate** and **Remove**. Stairs also have a **Balustrade**.
+**Duplicate** and **Remove**. Stairs also have a **Balustrade**, and [can turn](#draw-it-in-the-2d-plan).
 
 **Doors and drawers that open:** link a **Wardrobe**, **Cupboard**, **Sideboard**, **Chest of
 drawers**, **Kitchen base unit**, **Wall cupboard**, **Tall unit / oven**, **Fridge** or **American

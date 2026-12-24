@@ -9,7 +9,8 @@ export type Vec2 = [number, number];
 
 import type { ExteriorFinish, FloorFinish, JoineryFinish, RoofCovering, Upholstery, WallFinish } from "../scene/finishes";
 import type { DoorStyle, GarageStyle, WindowStyle } from "../scene/joinery";
-import { CEILING_LAMPS, FURNITURE, type BalustradeMaterial, type BalustradeStyle } from "../scene/furniture-lib";
+import { CEILING_LAMPS, FURNITURE } from "../scene/furniture-lib";
+import type { BalustradeMaterial, BalustradeStyle } from "../scene/stairs";
 import type { SkySettings } from "../live/sky";
 import type { DeckBoard, PavingMaterial, PavingPattern, RaisedWall } from "../scene/paving";
 import type { Canopy, GardenRoofing, PlanterMaterial, Planting, ShedDoor } from "../scene/garden";
@@ -128,6 +129,12 @@ export interface Furniture {
   balustrade?: BalustradeStyle | null;
   balustrade_material?: BalustradeMaterial | null;
   balustrade_side?: "left" | "right" | "both" | null;
+  /**
+   * Stairs that turn (scene/stairs.ts; they turn right, left when mirrored). U-shaped: how many steps
+   * come before the landing (unset: half). L-shaped, U-shaped and winder: how wide a flight is (m).
+   */
+  turn_at?: number | null;
+  flight?: number | null;
   /** Garden buildings (scene/garden.ts): a pergola's top; a shed's or gazebo's roof covering. */
   canopy?: Canopy | null;
   roofing?: GardenRoofing | null;
