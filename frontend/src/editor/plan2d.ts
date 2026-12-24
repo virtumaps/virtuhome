@@ -18,12 +18,13 @@ import { FLOOR_FINISHES, type FinishDef } from "../scene/finishes";
 import { CEILING_LAMPS, furnitureType } from "../scene/furniture-lib";
 import { fenceStyle } from "../scene/fences";
 import { styleOf } from "../scene/joinery";
-import { greyPixels, imageCorners, insideImage, parseLength, placeImage, prepareImage, rescale } from "./background";
+import { greyPixels, imageCorners, insideImage, placeImage, prepareImage, rescale } from "./background";
 import type { FindResult } from "./roomfind";
 import { foundToPlan, startTicks, SURE } from "./roomfind-apply";
 import { drawingsOf, moveOver, type Drawings } from "./roomfind-groups";
 import { findRoomsAside } from "./roomfind-client";
 import { Collider, settle } from "./collide";
+import { movedBy, onGrid, parseLength, type Lengths } from "./units";
 import { t } from "../i18n/editor";
 
 /** What an opening of a kind is called: "Garage door". */
@@ -31,10 +32,9 @@ export function openingName(kind: Opening["kind"]): string {
   return t(({ door: "editor.door", window: "editor.opening.window", passage: "editor.opening.opening", garage: "editor.opening.garageDoor" } as const)[kind]);
 }
 
-/** A room's floor level as the plan shows it: "−36 cm", "+18 cm". */
-export function levelCm(level: number): string {
-  const cm = Math.round(level * 100);
-  return `${cm < 0 ? "\u2212" : "+"}${Math.abs(cm)} cm`;
+/** A room's floor level as the plan shows it: "−36 cm", "+18 cm" (or inches). */
+export function levelText(L: Lengths, level: number): string {
+  return `${level < 0 ? "\u2212" : "+"}${L.small(Math.abs(level), "cm")}`;
 }
 
 /** How many steps a room's floor is up or down: "2 steps down". */
@@ -76,6 +76,8 @@ export interface Plan2DHost {
   /** A storey to go on top of the others, not yet on the plan: named, as high as the one below, linked to its Home Assistant floor. */
   newFloor(): Floor;
   status(text: string): void;
+  /** How lengths show, are typed and snap (the home's units). */
+  lengths(): Lengths;
   /** Floor plan images kept by Home Assistant: store one for a floor (gives its file name), and where to load one from. */
   images: {
     upload(floorId: string, image: Blob, progress: (done: number) => void): Promise<string>;
@@ -88,9 +90,7 @@ type Tool = "select" | "rect" | "draw" | "door" | "window" | "corner" | "fence" 
 const NS = "http://www.w3.org/2000/svg";
 const svgIcon = (p: string) => `<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`;
 const hexOf = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
-const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
-const fmt = (m: number) => `${m.toFixed(2)} m`;
 const same = (a: Vec2, b: Vec2) => Math.abs(a[0] - b[0]) < 0.015 && Math.abs(a[1] - b[1]) < 0.015;
 /** Where a picture sits and how big it is: rooms found in it fit only while this stays the same. */
 const IMAGE_HINT = "editor.plan.imageHint";
@@ -109,7 +109,7 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
 }
 
 /** The storey a plan without floors gets when something is first put on it. */
-const firstFloor = (id = "floor_0"): Floor => ({ id, name: t("editor.floor.groundFloor"), elevation: 0, height: 2.6, rooms: [], openings: [], furniture: [], devices: [], walls: [], outdoor: [] });
+const firstFloor = (L: Lengths, id = "floor_0"): Floor => ({ id, name: t("editor.floor.groundFloor"), elevation: 0, height: L.nice(2.6), rooms: [], openings: [], furniture: [], devices: [], walls: [], outdoor: [] });
 
 /** A shape with corners: a room or a garden area. */
 interface Shape {
@@ -225,6 +225,11 @@ export class Plan2D {
 
   private get floor(): Floor | undefined {
     return this.host.plan().floors[this.floorIndex];
+  }
+
+  /** The home's units. */
+  private get L(): Lengths {
+    return this.host.lengths();
   }
 
   // ------------------------------------------------------------------ view
@@ -544,7 +549,7 @@ export class Plan2D {
       const t = el("text", { x: lx, y: ly - 4, class: "p2-name", "text-anchor": "middle" }, r.name);
       // and how far up or down its floor is, if it is
       const level = levelOf(r);
-      const a = el("text", { x: lx, y: ly + 11, class: "p2-area", "text-anchor": "middle" }, `${area(r.points).toFixed(1)} m²${Math.abs(level) >= 0.005 ? ` · ${levelCm(level)}` : ""}`);
+      const a = el("text", { x: lx, y: ly + 11, class: "p2-area", "text-anchor": "middle" }, `${this.L.area(area(r.points))}${Math.abs(level) >= 0.005 ? ` · ${levelText(this.L, level)}` : ""}`);
       layers.labels.append(t, a);
     }
 
@@ -579,7 +584,7 @@ export class Plan2D {
         const [mx, my] = this.toScreen([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
         layers.handles.append(el("rect", { x: mx - 5, y: my - 5, width: 10, height: 10, rx: 2, class: "p2-edge", "data-kind": "fenceedge", "data-id": selFence.id, "data-i": i }));
         const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (len * this.s > 40) layers.dims.append(this.badge(mx, my - 16, fmt(len), "p2-dim sel"));
+        if (len * this.s > 40) layers.dims.append(this.badge(mx, my - 16, this.L.text(len), "p2-dim sel"));
       });
       selFence.points.forEach((p, i) => {
         const [x, y] = this.toScreen(p);
@@ -611,14 +616,14 @@ export class Plan2D {
       if (this.hover && this.drawing.length) {
         const a = this.drawing[this.drawing.length - 1];
         const [mx, my] = this.toScreen([(a[0] + this.hover[0]) / 2, (a[1] + this.hover[1]) / 2]);
-        layers.guides.append(this.badge(mx, my - 12, fmt(Math.hypot(this.hover[0] - a[0], this.hover[1] - a[1]))));
+        layers.guides.append(this.badge(mx, my - 12, this.L.text(Math.hypot(this.hover[0] - a[0], this.hover[1] - a[1]))));
       }
     }
     if (this.rubber) {
       const { a, b } = this.rubber;
       layers.guides.append(el("polygon", { points: this.pts([a, [b[0], a[1]], b, [a[0], b[1]]]), class: "p2-drawing fill" }));
       const [x, y] = this.toScreen([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-      layers.guides.append(this.badge(x, y, `${fmt(Math.abs(b[0] - a[0]))} × ${fmt(Math.abs(b[1] - a[1]))}`));
+      layers.guides.append(this.badge(x, y, `${this.L.text(Math.abs(b[0] - a[0]))} × ${this.L.text(Math.abs(b[1] - a[1]))}`));
     }
     if (this.guides.x !== undefined) {
       const [x] = this.toScreen([this.guides.x, 0]);
@@ -641,7 +646,7 @@ export class Plan2D {
         const [x1, y1] = this.toScreen(a);
         const [x2, y2] = this.toScreen(b);
         layers.guides.append(el("line", { x1, y1, x2, y2, class: "p2-measure" }));
-        layers.guides.append(this.badge((x1 + x2) / 2, (y1 + y2) / 2 - 14, `now ${fmt(Math.hypot(b[0] - a[0], b[1] - a[1]))}`));
+        layers.guides.append(this.badge((x1 + x2) / 2, (y1 + y2) / 2 - 14, `now ${this.L.text(Math.hypot(b[0] - a[0], b[1] - a[1]))}`));
       }
       for (const q of this.measure) {
         const [x, y] = this.toScreen(q);
@@ -889,7 +894,7 @@ export class Plan2D {
         : this.placeNew(name, img.width, img.height);
       const fresh = !this.host.plan().floors.length;
       this.host.change((p) => {
-        if (!p.floors.length) p.floors.push(firstFloor(floorId));
+        if (!p.floors.length) p.floors.push(firstFloor(this.L, floorId));
         p.floors[Math.min(fi, p.floors.length - 1)].background = bg;
       }, old ? t("editor.plan.replaceTheFloorPlan") : t("editor.plan.addAFloorPlan"));
       if (fresh) this.fit();
@@ -1083,11 +1088,11 @@ export class Plan2D {
     const input = this.input;
     input.hidden = false;
     input.value = "";
-    input.placeholder = "3.45";
+    input.placeholder = this.L.box(3.45);
     input.style.left = `${mx - 40}px`;
     input.style.top = `${my + 12}px`;
     input.focus();
-    this.host.status(t("editor.plan.howLongIsIt"));
+    this.host.status(t("editor.plan.howLongIsIt", { examples: this.L.examples }));
     const done = (apply: boolean) => {
       input.onkeydown = null;
       input.onblur = null;
@@ -1095,7 +1100,7 @@ export class Plan2D {
       input.placeholder = "";
       if (this.measure !== m) return;
       this.measure = null;
-      const len = apply ? parseLength(input.value) : null;
+      const len = apply ? parseLength(input.value, this.L.unit()) : null;
       const fi = this.floorIndex;
       const next = len && this.floor?.background ? rescale(this.floor.background, m[0], m[1], len) : null;
       if (next) {
@@ -1103,10 +1108,10 @@ export class Plan2D {
           const f = p.floors[fi];
           if (f) f.background = next;
         }, t("editor.plan.scaleTheFloorPlan"));
-        this.host.status(t("editor.plan.scaledThatWallIs", { len: fmt(len!) }));
+        this.host.status(t("editor.plan.scaledThatWallIs", { len: this.L.text(len!) }));
         if (!this.floor?.rooms.length) this.fit();
       } else if (apply && input.value.trim()) {
-        this.host.status(t("editor.plan.thatIsntALength"));
+        this.host.status(t("editor.plan.thatIsntALength", { examples: this.L.examples }));
       }
       this.render();
     };
@@ -1138,7 +1143,7 @@ export class Plan2D {
   }
 
   private drawGrid(g: SVGGElement): void {
-    const step = this.s > 90 ? 0.5 : this.s > 25 ? 1 : 5;
+    const step = this.L.lines(this.s);
     const [x0, z0] = this.toPlan(0, 0);
     const [x1, z1] = this.toPlan(this.w, this.h);
     let d = "";
@@ -1177,7 +1182,7 @@ export class Plan2D {
       if (ang > 90) ang -= 180;
       if (ang < -90) ang += 180;
       const x = mx + nx * 13, y = my + ny * 13;
-      const t = this.badge(x, y, fmt(len), selected ? "p2-dim sel" : "p2-dim");
+      const t = this.badge(x, y, this.L.text(len), selected ? "p2-dim sel" : "p2-dim");
       t.setAttribute("transform", `rotate(${ang.toFixed(1)} ${x} ${y})`);
       t.dataset.kind = "dim";
       t.dataset.id = sh.id;
@@ -1209,10 +1214,14 @@ export class Plan2D {
 
   // ------------------------------------------------------------------ snapping
 
-  /** Snaps a plan point: to other corners' x and z (with a guide), else to the grid. */
-  private snap(p: Vec2, exclude: Set<string> = new Set(), free = false): Vec2 {
+  /**
+   * Snaps a plan point: to other corners' x and z (with a guide), else to the grid, counted from
+   * `from` (the other ends of the walls it is on) in imperial.
+   */
+  private snap(p: Vec2, exclude: Set<string> = new Set(), free = false, from?: Vec2): Vec2 {
     this.guides = {};
-    if (free) return [r2(p[0]), r2(p[1])];
+    const L = this.L, grid = L.grid(this.s, free);
+    if (free) return [onGrid(L, p[0], grid, from?.[0]), onGrid(L, p[1], grid, from?.[1])];
     const tol = 9 / this.s;
     let x = p[0], z = p[1];
     let bx = tol, bz = tol;
@@ -1231,10 +1240,16 @@ export class Plan2D {
         }
       });
     }
-    const grid = this.s > 120 ? 0.01 : this.s > 50 ? 0.05 : 0.1;
-    if (this.guides.x === undefined) x = Math.round(x / grid) * grid;
-    if (this.guides.z === undefined) z = Math.round(z / grid) * grid;
-    return [r2(x), r2(z)];
+    return [this.guides.x === undefined ? onGrid(L, x, grid, from?.[0]) : L.tidy(x), this.guides.z === undefined ? onGrid(L, z, grid, from?.[1]) : L.tidy(z)];
+  }
+
+  /** Where the grid counts from for corner i: each way, its neighbour that is further off (the wall it makes longer or shorter). */
+  private fromOf(points: Vec2[], i: number, closed = true): Vec2 | undefined {
+    const n = points.length, p = points[i];
+    const ends = [closed ? points[(i + n - 1) % n] : points[i - 1], closed ? points[(i + 1) % n] : points[i + 1]].filter(Boolean);
+    if (!ends.length) return undefined;
+    const far = (k: 0 | 1) => ends.reduce((a, b) => (Math.abs(b[k] - p[k]) > Math.abs(a[k] - p[k]) ? b : a))[k];
+    return [far(0), far(1)];
   }
 
   /** Corners that sit on a given corner (shared with neighbours): they move together. */
@@ -1289,7 +1304,7 @@ export class Plan2D {
     const near = sh.points.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) * this.s < 10);
     if (near >= 0) return { sh, edge, t: 0, point: sh.points[near], corner: near };
     // snap along the edge, then back onto it
-    const q = this.snap(p, new Set(), free);
+    const q = this.snap(p, new Set(), free, a);
     this.guides = {};
     const t = Math.max(0.01, Math.min(len - 0.01, ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / len));
     return { sh, edge, t, point: [a[0] + ((b[0] - a[0]) * t) / len, a[1] + ((b[1] - a[1]) * t) / len], corner: -1 };
@@ -1338,6 +1353,8 @@ export class Plan2D {
       }
       this.pan = { x, y, ox: this.ox, oy: this.oy, moved: false, keep: false };
     });
+    // the press that opened the box for a length must not take the focus from it again, which closes it
+    svg.addEventListener("mousedown", (e) => !this.input.hidden && e.preventDefault());
     svg.addEventListener("pointermove", (e) => {
       const [x, y] = local(e);
       if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x, y });
@@ -1363,7 +1380,7 @@ export class Plan2D {
         return;
       }
       if (this.tool !== "select") {
-        this.hover = this.tool === "draw" || this.tool === "rect" || this.tool === "fence" ? this.snap(p, new Set(), e.altKey) : p;
+        this.hover = this.tool === "draw" || this.tool === "rect" || this.tool === "fence" ? this.snap(p, new Set(), e.altKey, this.rubber?.a ?? this.drawing[this.drawing.length - 1]) : p;
         if (this.rubber) this.rubber.b = this.hover;
         this.render();
       }
@@ -1468,6 +1485,7 @@ export class Plan2D {
       this.host.dragStart();
       const [sx, sy] = this.toScreen(p);
       let made = false;
+      let from = this.fromOf(fence.points, i, false);
       this.drag = {
         kind, label: kind === "fencepoint" ? t("editor.drag.moveAFencePoint") : t("editor.addAFenceCorner"), moved: false,
         apply: (x, z, ev) => {
@@ -1480,8 +1498,9 @@ export class Plan2D {
             made = true;
             live.points.splice(i + 1, 0, [x, z]);
             i += 1;
+            from = this.fromOf(live.points, i, false);
           }
-          live.points[i] = this.snap([x, z], new Set(), ev.altKey);
+          live.points[i] = this.snap([x, z], new Set(), ev.altKey, from);
         },
       };
       return;
@@ -1492,11 +1511,12 @@ export class Plan2D {
       const i = Number(target.dataset.i);
       const group = this.cornersAt(sh.points[i]);
       const exclude = new Set(group.map((c) => `${c.sh.id}:${c.i}`));
+      const from = this.fromOf(sh.points, i);
       this.host.dragStart();
       this.drag = {
         kind, label: t("editor.moveACorner"), moved: false,
         apply: (x, z, ev) => {
-          const q = this.snap([x, z], exclude, ev.altKey);
+          const q = this.snap([x, z], exclude, ev.altKey, from);
           for (const c of this.livePoints(group)) c.pts[c.i] = q;
         },
       };
@@ -1512,17 +1532,19 @@ export class Plan2D {
       const n: Vec2 = [-(b0[1] - a0[1]) / len, (b0[0] - a0[0]) / len];
       const ga = this.cornersAt(a0), gb = this.cornersAt(b0);
       const exclude = new Set([...ga, ...gb].map((c) => `${c.sh.id}:${c.i}`));
-      const start = p;
+      const start = p, count = sh.points.length;
+      const from = this.fromOf([sh.points[(i + count - 1) % count], a0, sh.points[(i + 2) % count]], 1);
       this.host.dragStart();
       this.drag = {
         kind, label: t("editor.plan.moveAWall"), moved: false,
         apply: (x, z, ev) => {
           let off = (x - start[0]) * n[0] + (z - start[1]) * n[1];
           // snap the wall's new line onto another corner's line, or to the grid
-          const probe = this.snap([a0[0] + n[0] * off, a0[1] + n[1] * off], exclude, ev.altKey);
+          const probe = this.snap([a0[0] + n[0] * off, a0[1] + n[1] * off], exclude, ev.altKey, from);
           off = (probe[0] - a0[0]) * n[0] + (probe[1] - a0[1]) * n[1];
-          for (const c of this.livePoints(ga)) c.pts[c.i] = [r2(a0[0] + n[0] * off), r2(a0[1] + n[1] * off)];
-          for (const c of this.livePoints(gb)) c.pts[c.i] = [r2(b0[0] + n[0] * off), r2(b0[1] + n[1] * off)];
+          const to = (q: Vec2): Vec2 => [movedBy(this.L, q[0], n[0] * off), movedBy(this.L, q[1], n[1] * off)];
+          for (const c of this.livePoints(ga)) c.pts[c.i] = to(a0);
+          for (const c of this.livePoints(gb)) c.pts[c.i] = to(b0);
           if (Math.abs(n[0]) > 0.9) delete this.guides.z;
           else if (Math.abs(n[1]) > 0.9) delete this.guides.x;
         },
@@ -1542,8 +1564,8 @@ export class Plan2D {
           const live = this.host.plan().floors[fi];
           const t = kind === "furniture" ? live.furniture.find((y) => y.id === id) : live.devices.find((d) => d.id === id);
           if (!t) return;
-          const grid = ev.altKey ? 0.01 : 0.05;
-          const to: Vec2 = [r2(Math.round((x + off[0]) / grid) * grid), r2(Math.round((z + off[1]) / grid) * grid)];
+          const grid = this.L.drag(ev.altKey);
+          const to: Vec2 = [onGrid(this.L, x + off[0], grid), onGrid(this.L, z + off[1], grid)];
           [t.x, t.z] = collider ? collider.place([t.x, t.z], to) : to;
         },
       };
@@ -1578,8 +1600,7 @@ export class Plan2D {
           const live = this.host.plan().floors[fi].openings.find((y) => y.id === id);
           if (!live) return;
           const { t } = segmentDistance([x, z], a, b);
-          const grid = ev.altKey ? 0.01 : 0.05;
-          live.offset = r2(Math.max(live.width / 2, Math.min(len - live.width / 2, Math.round(t / grid) * grid)));
+          live.offset = this.L.tidy(Math.max(live.width / 2, Math.min(len - live.width / 2, onGrid(this.L, t, this.L.drag(ev.altKey)))));
         },
       };
     }
@@ -1641,7 +1662,7 @@ export class Plan2D {
       return;
     }
     if (this.tool === "draw") {
-      const q = this.snap(p, new Set(), e.altKey);
+      const q = this.snap(p, new Set(), e.altKey, this.drawing[this.drawing.length - 1]);
       if (this.drawing.length >= 3 && Math.hypot(q[0] - this.drawing[0][0], q[1] - this.drawing[0][1]) * this.s < 12) {
         this.finishDrawing();
         return;
@@ -1651,8 +1672,8 @@ export class Plan2D {
       return;
     }
     if (this.tool === "fence") {
-      const q = this.snap(p, new Set(), e.altKey);
       const last = this.drawing[this.drawing.length - 1];
+      const q = this.snap(p, new Set(), e.altKey, last);
       if (last && this.drawing.length >= 2 && Math.hypot(q[0] - last[0], q[1] - last[1]) * this.s < 12) {
         this.finishFence();
         return;
@@ -1671,9 +1692,10 @@ export class Plan2D {
       this.host.select({ floor: fi, kind: sh.outdoor ? "outdoor" : "room", id: sh.id });
       this.host.dragStart();
       // a new corner on the edge, or the corner already there; dragging then moves it
-      const i = hit.corner >= 0 ? hit.corner : splitEdge(this.host.plan().floors[fi], sh.id, sh.outdoor, hit.edge, hit.t);
+      const i = hit.corner >= 0 ? hit.corner : splitEdge(this.host.plan().floors[fi], sh.id, sh.outdoor, hit.edge, hit.t, this.L.tidy);
       const group = hit.corner >= 0 ? this.cornersAt(hit.point) : [{ sh, i }];
       const exclude = new Set(group.map((c) => `${c.sh.id}:${c.i}`));
+      const from = this.fromOf(this.livePoints([{ sh, i }])[0].pts, i);
       const [sx, sy] = this.toScreen(p);
       let away = false;
       this.drag = {
@@ -1683,7 +1705,7 @@ export class Plan2D {
           const [px, py] = this.toScreen([x, z]);
           if (!away && Math.hypot(px - sx, py - sy) < 5) return;
           away = true;
-          const q = this.snap([x, z], exclude, ev.altKey);
+          const q = this.snap([x, z], exclude, ev.altKey, from);
           for (const c of this.livePoints(group)) c.pts[c.i] = q;
         },
       };
@@ -1697,12 +1719,14 @@ export class Plan2D {
         return;
       }
       const door = this.tool === "door";
-      const width = Math.min(door ? 0.82 : 1.2, hit.len - 0.1);
+      const L = this.L;
+      // in imperial a 32" x 80" door, or a 4 ft window with its sill at 3 ft
+      const width = Math.min(door ? L.nice(0.82, 1) : L.nice(1.2), hit.len - 0.1);
       if (width < 0.3) return;
       const op: Opening = {
         id: newId("op"), room_id: hit.room.id, edge: hit.edge,
-        offset: r2(Math.max(width / 2, Math.min(hit.len - width / 2, hit.t))),
-        width: r2(width), height: door ? 2.0 : 1.2, sill: door ? 0 : 0.9, kind: door ? "door" : "window",
+        offset: L.tidy(Math.max(width / 2, Math.min(hit.len - width / 2, L.snap(hit.t)))),
+        width: L.tidy(width), height: door ? L.nice(2, 8) : L.nice(1.2), sill: door ? 0 : L.nice(0.9), kind: door ? "door" : "window",
         hinge: "left", swing: "in",
       };
       this.host.change((pl) => pl.floors[fi].openings.push(op), door ? t("editor.plan.addADoor") : t("editor.plan.addAWindow"));
@@ -1764,8 +1788,8 @@ export class Plan2D {
     const fi = this.floorIndex;
     const like = this.floor?.fences?.[this.floor.fences.length - 1];
     const fence: Fence = {
-      id: newId("fence"), points: pts.map(([x, z]) => [r2(x), r2(z)]),
-      style: like?.style ?? "closeboard", height: like?.height ?? 1.8, color: like?.color ?? null, gates: [],
+      id: newId("fence"), points: pts.map(([x, z]) => [this.L.tidy(x), this.L.tidy(z)]),
+      style: like?.style ?? "closeboard", height: like?.height ?? this.L.nice(1.8), color: like?.color ?? null, gates: [],
     };
     this.host.change((p) => {
       const f = p.floors[fi];
@@ -1807,9 +1831,9 @@ export class Plan2D {
   private addRoom(points: Vec2[]): void {
     const fi = this.floorIndex;
     const n = (this.floor?.rooms.length ?? 0) + 1;
-    const room: Room = { id: newId("room"), name: t("editor.plan.roomN", { n }), area_id: null, floor: "wood", wall_finish: "paint", points: points.map(([x, z]) => [r2(x), r2(z)]) };
+    const room: Room = { id: newId("room"), name: t("editor.plan.roomN", { n }), area_id: null, floor: "wood", wall_finish: "paint", points: points.map(([x, z]) => [this.L.tidy(x), this.L.tidy(z)]) };
     this.host.change((p) => {
-      if (!p.floors.length) p.floors.push(firstFloor());
+      if (!p.floors.length) p.floors.push(firstFloor(this.L));
       p.floors[fi].rooms.push(room);
     }, t("editor.plan.drawARoom"));
     this.host.select({ floor: fi, kind: "room", id: room.id });
@@ -1826,7 +1850,8 @@ export class Plan2D {
     const host = this.el.getBoundingClientRect();
     const input = this.input;
     input.hidden = false;
-    input.value = len.toFixed(2);
+    const L = this.L;
+    const shown = input.value = L.box(len, "m", 2);
     input.style.left = `${r.left - host.left + r.width / 2 - 40}px`;
     input.style.top = `${r.top - host.top + r.height / 2 - 14}px`;
     input.focus();
@@ -1835,9 +1860,12 @@ export class Plan2D {
       input.onkeydown = null;
       input.onblur = null;
       input.hidden = true;
-      const v = parseFloat(input.value.replace(",", "."));
-      if (!apply || !isFinite(v) || v < 0.2 || Math.abs(v - len) < 0.001) return;
-      this.setLength(sh, i, v);
+      const text = input.value.trim();
+      // nothing typed: the wall stays as long as it is, not as long as it shows
+      if (!apply || !text || text === shown) return;
+      const v = parseLength(text, L.unit());
+      if (v === null || v < 0.2 || v > 200) this.host.status(t("editor.units.notALength", { text, examples: L.examples }));
+      else if (Math.abs(v - len) >= 0.001) this.setLength(sh, i, v);
     };
     input.onkeydown = (e) => {
       if (e.key === "Enter") done(true);
@@ -1875,9 +1903,9 @@ export class Plan2D {
         done.add(key);
         const s = c.sh.outdoor ? f.outdoor?.find((o) => o.id === c.sh.id) : f.rooms.find((r) => r.id === c.sh.id);
         const q = s?.points[c.i];
-        if (s && q) s.points[c.i] = [r2(q[0] + dir[0] * delta), r2(q[1] + dir[1] * delta)];
+        if (s && q) s.points[c.i] = [movedBy(this.L, q[0], dir[0] * delta), movedBy(this.L, q[1], dir[1] * delta)];
       }
-    }, t("editor.plan.setAWallTo", { len: fmt(len) }));
+    }, t("editor.plan.setAWallTo", { len: this.L.text(len) }));
   }
 
   private onKey = (e: KeyboardEvent): void => {
@@ -1916,7 +1944,7 @@ export class Plan2D {
       this.host.select(null);
       return;
     }
-    const step = e.shiftKey ? 0.1 : 0.01;
+    const step = this.L.nudge(e.shiftKey);
     const move: Record<string, Vec2> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const m = move[e.key];
     if (m && (sel.kind === "furniture" || sel.kind === "device")) {
@@ -1925,7 +1953,7 @@ export class Plan2D {
         const f = p.floors[fi];
         const t = sel.kind === "furniture" ? f.furniture.find((x) => x.id === sel.id) : f.devices.find((x) => x.id === sel.id);
         if (!t) return;
-        const to: Vec2 = [r2(t.x + m[0]), r2(t.z + m[1])];
+        const to: Vec2 = [movedBy(this.L, t.x, m[0]), movedBy(this.L, t.z, m[1])];
         [t.x, t.z] = sel.kind === "furniture" ? new Collider(p, fi, sel.id).place([t.x, t.z], to) : to;
       }, t("editor.plan.nudge"));
     }

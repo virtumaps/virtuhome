@@ -30,6 +30,7 @@ export const EDITOR_CSS = /* css */ `
   border-radius: 8px; padding: 6px 8px;
 }
 .ed-in.num { flex: 0 0 64px; }
+.ed-in.num.ft { flex-basis: 80px; }
 .ed-in option { color: #111; }
 .ed-grow { flex: 1; display: flex; min-width: 0; }
 .ed-btn {
