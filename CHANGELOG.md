@@ -31,6 +31,9 @@
   version, upright or sideways; so does a card that fills the screen (`fill`, or in a panel view),
   and the online demo.
 - Clicking a measurement in the 2D plan opens the box to type it again; it closed at once.
+- On a phone, the demo house behind a new home's first choices no longer shows a bar of its own over
+  their heading.
+- The red buttons that remove something are easier to read.
 
 ## 0.23.0
 

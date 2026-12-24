@@ -136,7 +136,7 @@ export function openBackdrop(
   into: HTMLElement, from: ViewConfig, place: DemoOptions["place"], room: () => { shift: number; away: number },
 ): { close(): void } {
   const shadow = into.attachShadow({ mode: "open" });
-  const session = demoSession((config, plan) => new View(shadow, { ...config, stats: false }, plan), from, place, true);
+  const session = demoSession((config, plan) => new View(shadow, { ...config, stats: false, phone: false }, plan), from, place, true);
   const bare = document.createElement("style");
   bare.textContent = BARE;
   shadow.append(bare);

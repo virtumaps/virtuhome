@@ -38,7 +38,7 @@ export const EDITOR_CSS = /* css */ `
 }
 a.ed-btn { display: inline-block; text-decoration: none; }
 .ed-btn.ghost { background: var(--vh-chip); color: var(--vh-text); font-weight: 500; }
-.ed-btn.danger { background: #d9534f; }
+.ed-btn.danger { background: #c9302c; color: #fff; }
 .ed-btn.small { padding: 5px 9px; font-size: 12px; }
 .ed-ib { width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--vh-chip); color: var(--vh-text); cursor: pointer; padding: 0; }
 .ed-ib.small { width: 28px; height: 28px; }
