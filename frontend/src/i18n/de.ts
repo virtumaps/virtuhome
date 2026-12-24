@@ -701,6 +701,8 @@ export const DE: Translation = {
   "start.quickest": "Am schnellsten",
   "start.draw.title": "Selbst zeichnen",
   "start.draw.text": "Ziehe die Räume im 2D-Plan auf und gib ihre Maße ein.",
+  "start.file.title": "Ich habe schon eine Zuhause-Datei",
+  "start.file.text": "Eine .virtuhome-Datei aus einem anderen Home Assistant oder eine aufgehobene Kopie.",
   "start.demo.title": "Das Demo-Zuhause ansehen",
   "start.demo.text": "Ein fertiges Zuhause mit gespielten Geräten, um zu sehen, was VirtuHome kann.",
   "setup.home.title": "Dein Zuhause anlegen",

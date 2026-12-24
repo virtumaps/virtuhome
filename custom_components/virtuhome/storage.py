@@ -42,8 +42,13 @@ class PlanStore:
         if history:
             self.snapshots = history.get("snapshots", [])
 
+    def images(self) -> set[str]:
+        """The floor plan images in use: the plan's, and the restore points', which would go back without them."""
+        return referenced(self.plan).union(*(referenced(s["plan"]) for s in self.snapshots))
+
     async def async_save(self, plan: dict[str, Any], *, label: str | None = None) -> int:
         """Replace the plan; the previous one becomes a restore point when it had floors."""
+        before = self.images()
         if self.plan.get("floors"):
             self.snapshots.insert(
                 0, {"id": f"r{self.revision}-{int(time.time())}", "time": time.time(),
@@ -51,13 +56,12 @@ class PlanStore:
             )
             del self.snapshots[HISTORY_LIMIT:]
             await self._history.async_save({"snapshots": self.snapshots})
-        before = self.plan
         self.plan = plan
         self.revision += 1
         await self._store.async_save({"plan": self.plan, "revision": self.revision})
         if self.backgrounds is not None:
-            keep = referenced(plan)
-            await self.hass.async_add_executor_job(self.backgrounds.cleanup, keep, referenced(before) - keep)
+            keep = self.images()
+            await self.hass.async_add_executor_job(self.backgrounds.cleanup, keep, before - keep)
         for listener in list(self._listeners):
             listener()
         return self.revision

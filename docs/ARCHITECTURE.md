@@ -4,7 +4,7 @@
 
 | Path | What |
 |---|---|
-| `custom_components/virtuhome/` | Home Assistant integration: stores the plan (`.storage/virtuhome.plan` + restore points), WebSocket API (`virtuhome/plan/get|save|subscribe`, `virtuhome/history/*`, `virtuhome/info`, `virtuhome/background/upload`, `virtuhome/checks`, `virtuhome/errors/report`), sidebar panel, serves the frontend. Floor plan images to trace over sit in `.virtuhome/backgrounds/` and are served to signed-in users at `/api/virtuhome/background/<file>`; a save that stops using one deletes it. |
+| `custom_components/virtuhome/` | Home Assistant integration: stores the plan (`.storage/virtuhome.plan` + restore points), WebSocket API (`virtuhome/plan/get|save|subscribe`, `virtuhome/history/*`, `virtuhome/info`, `virtuhome/background/upload|discard`, `virtuhome/checks`, `virtuhome/errors/report`), sidebar panel, serves the frontend. Floor plan images to trace over sit in `.virtuhome/backgrounds/` and are served to signed-in users at `/api/virtuhome/background/<file>`; one is deleted once neither the plan nor a restore point uses it, or when its upload is taken back (`discard`). |
 | `frontend/src/loader.ts` | ~2 KB, loaded on every HA page. Defines `virtuhome-card` and `virtuhome-panel`; imports the engine only when one is shown. |
 | `frontend/src/model/` | The plan format (`plan.ts`), 2D geometry, and wall layout derived from room outlines (`walls.ts`). |
 | `frontend/src/scene/` | The 3D engine: mesh building, CPU lighting, materials, markers, the `Viewer`. |
@@ -31,6 +31,12 @@ their own. Roofs are built into two meshes of their own per floor (opaque and gl
 the floor (`roofKey`), so dragging a panel along a roof rebuilds only the roofs. `auto/roof.ts` works
 roofs out from the plan; `scene/roof-info.ts` hands their slopes, panels and shading geometry to
 extensions.
+
+A home goes in and out as one file (`editor/home-file.ts` reads and writes it, `home-pictures.ts`
+checks its pictures, `home-flow.ts` opens it; the format is in [import-format.md](import-format.md#the-home-file)).
+The browser does all of it: the integration only gets the pictures, as normal uploads, and the plan,
+as a normal save. Files come from anywhere, so a new part of the plan that the 3D view takes for
+granted (a list, a number, a colour) needs its check in `faultIn` there.
 
 ## Extensions
 

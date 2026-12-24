@@ -5,8 +5,9 @@ users only. Uploads come over the WebSocket in pieces, because Home Assistant cl
 on a message over 4 MB. A file is named after its floor and its content, so a browser can cache it
 for good and a new image gets a new name.
 
-A file goes when a saved plan stops using it (the background was removed or replaced). Files that
-no saved plan has used yet (an upload whose plan isn't saved) are kept for an hour, then cleared.
+A file goes once neither the saved plan nor a restore point uses it any more. Files that no saved
+plan has used yet (an upload whose plan isn't saved) are kept for an hour, then cleared, unless the
+editor takes them back itself (discard).
 """
 
 from __future__ import annotations
@@ -110,6 +111,18 @@ class Backgrounds:
         if up is not None:
             up["part"].unlink(missing_ok=True)
 
+    def discard(self, names: list[str], keep: set[str]) -> list[str]:
+        """Takes back uploads whose plan wasn't saved after all, but none in `keep` (the same image can be
+        in use already, under the same name). Returns the names removed."""
+        removed = []
+        for name in names:
+            path = self.path(name)
+            if path is None or name in keep:
+                continue
+            path.unlink(missing_ok=True)
+            removed.append(name)
+        return removed
+
     def path(self, name: str) -> Path | None:
         """The file for a name from a URL, or None (unknown, or not a name we make)."""
         if not FILE_RE.match(name):
@@ -118,8 +131,8 @@ class Backgrounds:
         return path if path.is_file() else None
 
     def cleanup(self, keep: set[str], dropped: set[str], now: float | None = None) -> list[str]:
-        """Removes the images in `dropped` (a saved plan stopped using them) and, after the grace
-        time, images no plan uses and unfinished uploads. Returns the names removed."""
+        """Removes the images in `dropped` (no plan uses them any more) and, after the grace time,
+        images no plan ever used and unfinished uploads. Returns the names removed."""
         if not self.folder.is_dir():
             return []
         now = time.time() if now is None else now

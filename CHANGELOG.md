@@ -9,6 +9,15 @@
   temperature and power when their device has sensors for them (**Flow 45° · 1.3 kW**), and
   **Defrosting**. Smart Setup puts a heat pump on the ground outside its room. The demo house has one
   under the kitchen window.
+- **Download the home** (Edit → **Home** → **Home file**) saves the plan and its floor plan pictures as
+  one `.virtuhome` file, to keep a copy, take it to another Home Assistant or get help with it. **Open a
+  home file…** opens one after asking, with your home kept in the restore points; linked entities that
+  this Home Assistant doesn't have are listed under **Check my setup**. A new home can start from one
+  too (**I already have a home file**). Plan files from older versions still open.
+
+### Changed
+- **Restore points keep their floor plan pictures**: going back to a plan from before you removed or
+  replaced a picture brings the picture back too.
 
 ## 0.23.0
 

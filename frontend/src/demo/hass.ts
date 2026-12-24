@@ -301,6 +301,8 @@ export function demoHass(plan: Plan, onChange: (h: Hass) => void, opts: DemoOpti
       // replays read the recorder's history; the demo has a pretend day for them
       if (msg.type === "history/history_during_period") return demoHistory(msg as Parameters<typeof demoHistory>[0], states) as T;
       if (msg.type === "virtuhome/background/upload") return demoUpload(msg) as T;
+      // nothing was stored: the pictures go with the page
+      if (msg.type === "virtuhome/background/discard") return { removed: [] } as T;
       // Check my setup: all well with the card, and no licence
       if (msg.type === "virtuhome/checks" || msg.type === "virtuhome/checks/fix_card") {
         return { version: __VERSION__, dashboard: { mode: "storage", urls: [`/virtuhome_static/virtuhome-loader.js?v=${__VERSION__}`], current: true } } as T;
