@@ -24,8 +24,10 @@ export const LOADER_BYTES = 4 * 1024;
 // parts (2,030,345 measured), then from 1,860,000 for the phone layout (Now, Leaving?, Rooms, More) and links
 // to a room or device, in a chunk of their own loaded on phones and by links (2,067,829 measured), then from
 // 1,890,000 for rooms a few steps up or down and split-level storeys: their walls, steps and cutaway, and the
-// room's Floor level in the editor (2,079,476 measured)
-export const APP_BYTES = 1_900_000;
+// room's Floor level in the editor (2,079,476 measured), then from 1,900,000 for three features at once: room cards
+// (their view and the renderer they share), feet and inches in the editor, and the home as a file (reading, checking
+// and writing it), each in chunks fetched only when used, and their texts in three languages (2,139,524 measured)
+export const APP_BYTES = 1_950_000;
 // raised from 1,123,987 for the devices (switches, fans, air conditioners, heating, hot water: 1,245,350 measured),
 // then from 1,160,000 for the air quality maps and robots moving on the plan (1,277,740 measured), then from
 // 1,190,000 for accessibility: names, focus and Escape for sheets and menus, and live regions, which are needed
