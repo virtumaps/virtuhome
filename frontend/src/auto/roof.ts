@@ -2,11 +2,13 @@
 // lower storey that has nothing above it (an extension, a garage, a porch). Outlines are split into
 // rectangles; a part that stands against a taller storey gets a lean-to rising to it (flat when it is
 // deep), the rest the house's shape. Semi-detached and terraced houses carry their roofs on over the
-// party walls: sides with no doors or windows on any storey and nothing built against them.
+// party walls: sides with no doors or windows on any storey and nothing built against them. A bay
+// window is left out of all that: it gets a small roof of its own.
 import { pointInPolygon } from "../model/geom";
 import { layoutWalls } from "../model/walls";
 import { newId, type PartyEnds, type Plan, type Roof, type RoofCovering, type RoofShape, type Vec2 } from "../model/plan";
 import { ROOF_SHAPES } from "../scene/roofs";
+import { bayRoof, findBays, withoutBays } from "./bays";
 
 export type HouseKind = "detached" | "semi" | "terrace";
 
@@ -105,7 +107,7 @@ export function suggestRoofs(plan: Plan, choice: RoofChoice = {}): RoofPlan {
   // into the plan's own square frame and back
   const into = ([x, z]: Vec2): Vec2 => [c * x + s * z, -s * x + c * z];
   const back = ([x, z]: Vec2): Vec2 => [c * x - s * z, s * x + c * z];
-  const floors = plan.floors.map((f) => f.rooms.map((r) => r.points.map(into)));
+  const floors = plan.floors.map((f) => f.rooms.map((r) => withoutBays(r.points).map(into)));
   const inAny = (fi: number, p: Vec2) => floors[fi].some((pts) => pointInPolygon(p, pts));
   const above = (fi: number, p: Vec2) => floors.slice(fi + 1).some((rooms) => rooms.some((pts) => pointInPolygon(p, pts)));
   const lines = (vals: number[]) => [...new Set(vals.map((v) => Math.round(v * 100) / 100))].sort((a, b) => a - b);
@@ -200,5 +202,12 @@ export function suggestRoofs(plan: Plan, choice: RoofChoice = {}): RoofPlan {
     const w = rect.x1 - rect.x0, d = rect.z1 - rect.z0;
     roofs.push({ floor: p.fi, roof: make(rect, w >= d ? 0 : 90, w >= d, lower ? { pitch: 30 } : {}) });
   }
+  const houses = [...roofs];
+  plan.floors.forEach((f, fi) => {
+    for (const r of f.rooms) for (const bay of findBays(r.points)) {
+      const roof = bayRoof(plan, fi, bay, houses[0].roof, houses.filter((x) => x.floor === fi).map((x) => x.roof));
+      if (roof) roofs.push({ floor: fi, roof });
+    }
+  });
   return { roofs, kind, party };
 }

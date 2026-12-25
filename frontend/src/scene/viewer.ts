@@ -9,7 +9,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { showsValue, spaces, type Device, type Floor, type Furniture, type Opening, type Plan, type Vec2 } from "../model/plan";
 import { pointInPolygon } from "../model/geom";
 import { levelAt, overlaps } from "../model/levels";
-import { addFanBlades, buildFloor, buildRoofs, clipToRect, groundAt, hasMoving, lin, outdoorAt, pieceBottom, SLAB, splitKey, stairwells, type DeviceTarget, type FanInfo, type FloorBuild, type GlowSlot, type ItemRef, type LampInfo } from "./build";
+import { addFanBlades, buildCeilings, buildFloor, buildRoofs, clipToRect, groundAt, hasMoving, lin, outdoorAt, pieceBottom, SLAB, splitKey, stairwells, type DeviceTarget, type FanInfo, type FloorBuild, type GlowSlot, type ItemRef, type LampInfo } from "./build";
 import { APPLIANCE_TYPES, FAN_TYPES, UNIT_TYPES, WATER_TYPES } from "./devices";
 import { FURNITURE } from "./furniture-lib";
 import { faceInfos, type RoofFaceInfo } from "./roof-info";
@@ -139,6 +139,9 @@ interface FloorView {
   roof: Mesh | null;
   roofGlass: Mesh | null;
   roofKey: string;
+  /** Ceilings over its rooms, while a lens is looked out of, and what they were built from. */
+  ceiling: Mesh | null;
+  ceilingGeo: Geo | null;
   /** An extension's colours over the roofs (the solar map), or null. */
   paint: Mesh | null;
   /** Target and current cut per wall slot. */
@@ -198,6 +201,8 @@ function unlabelled<F extends Pick<Floor, "rooms" | "devices" | "outdoor">>(f: F
 /** Doors start where they rest without a sensor (hinged ones ajar). */
 const doorRest = (fb: FloorBuild) => Float32Array.from(fb.doors, (d) => restOpen(d.opening));
 const EXPLODE_GAP = 2.2;
+/** The view's own angle from top to bottom, degrees (a camera looked through has another). */
+const FOV = 38;
 
 export class Viewer {
   renderer: WebGLRenderer;
@@ -208,7 +213,7 @@ export class Viewer {
   private room: RoomCamera | null = null;
   private roomParts: RoomParts | null;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(38, 1, 0.1, 400);
+  readonly camera = new PerspectiveCamera(FOV, 1, 0.1, 400);
   readonly controls: OrbitControls;
   tier: Tier;
   plan: Plan | null = null;
@@ -270,7 +275,11 @@ export class Viewer {
   private dirty = true;
   private visible = true;
   private lastFrame = 0;
-  private flight: { from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number; dur: number } | null = null;
+  private flight: { from: [Vector3, Vector3]; to: [Vector3, Vector3]; fov: [number, number]; t: number; dur: number } | null = null;
+  /** Looking out of a camera's lens (standAt): the view it goes back to. */
+  private stood: { mode: "house" | "floor"; room: number; pos: Vector3; target: Vector3; polar: number; indoors: boolean } | null = null;
+  /** Something else moved the view away from the lens it stood at. */
+  onLeft: (() => void) | null = null;
   private resizeObs: ResizeObserver;
   private interObs: IntersectionObserver;
   /** Takes the renderer's canvas listeners off. */
@@ -536,6 +545,8 @@ export class Viewer {
    */
   setPlan(plan: Plan, keepView = false, reuse = true): void {
     this.dropLifted();
+    // a plan that keeps the view (a car that drove off) changes in front of the lens
+    if (!keepView) this.standBack(false);
     const turned = (this.plan?.settings.north ?? 0) !== plan.settings.north;
     this.plan = plan;
     // turning the plan to north moves the sun, nothing else
@@ -720,7 +731,7 @@ export class Viewer {
     const [shade, ghost] = this.makeShadowShells(fb, group);
     const [roof, roofGlass] = this.makeRoofMeshes(fb, group, u);
     return {
-      fb, key, group, opaque, glass, dyn, dynGeo, dynGlass, dynGlassGeo, u, offset: 0, shade, ghost, roof, roofGlass, roofKey: this.roofKey(i), paint: null,
+      fb, key, group, opaque, glass, dyn, dynGeo, dynGlass, dynGlassGeo, u, offset: 0, shade, ghost, roof, roofGlass, roofKey: this.roofKey(i), ceiling: null, ceilingGeo: null, paint: null,
       cutTarget: new Float32Array(slots),
       doorPos: doorRest(fb),
       doorTarget: doorRest(fb),
@@ -860,14 +871,31 @@ export class Viewer {
   }
 
   private disposeRoofMeshes(f: FloorView): void {
-    for (const m of [f.roof, f.roofGlass]) {
-      if (!m) continue;
-      m.removeFromParent();
-      m.geometry.dispose();
-      if (this.look) this.look.detach(m);
-      else (m.material as Material).dispose();
-    }
-    f.roof = f.roofGlass = null;
+    for (const m of [f.roof, f.roofGlass, f.ceiling]) if (m) this.disposePart(m);
+    f.roof = f.roofGlass = f.ceiling = null;
+  }
+
+  private disposePart(m: Mesh): void {
+    m.removeFromParent();
+    m.geometry.dispose();
+    if (this.look) this.look.detach(m);
+    else (m.material as Material).dispose();
+  }
+
+  /** A lens looks into rooms that are open to the sky (from above they are seen into): they get ceilings. */
+  private updateCeilings(): void {
+    this.floors.forEach((f, fi) => {
+      if (this.stood && !f.ceiling) {
+        const geo = (f.ceilingGeo = buildCeilings(this.plan!, fi, lin((this.look ? DAY : this.pal).wallInner)));
+        f.ceiling = this.look ? new Mesh(this.look.geometry(geo), this.look.materials(geo, f.u)) : new Mesh(geo.toBufferGeometry(), opaqueMaterial(f.u));
+        this.look?.attach(f.ceiling, f.u, false);
+        f.group.add(f.ceiling);
+      }
+      if (!this.stood && f.ceiling) {
+        this.disposePart(f.ceiling);
+        f.ceiling = f.ceilingGeo = null;
+      }
+    });
   }
 
   /** Builds a storey's roofs again, leaving the rest of it as it is. */
@@ -892,12 +920,14 @@ export class Viewer {
    * (not with low walls), and over the storeys below the one shown, never over the one looked into.
    */
   private roofShown(fi: number): boolean {
+    // from inside a room there are ceilings (updateCeilings); a roof's hidden ends would poke in below them
+    if (this.stood?.indoors) return false;
     if (!this.roofWanted) return false;
-    return this.mode === "house" ? this.walls !== "low" : fi < this.activeFloor;
+    return this.mode === "house" ? this.walls !== "low" || !!this.stood : fi < this.activeFloor;
   }
 
   private get roofWanted(): boolean {
-    return this.roofEditing || (this.roofForced ?? this.roofOn);
+    return this.roofEditing || !!this.stood || (this.roofForced ?? this.roofOn);
   }
 
   /**
@@ -905,7 +935,7 @@ export class Viewer {
    * storeys sit together as the house does outside.
    */
   private get apart(): boolean {
-    return this.mode === "house" && this.explode && !this.closed;
+    return this.mode === "house" && this.explode && !this.closed && !this.stood;
   }
 
   /** The whole house shut under its roofs, its walls up: from outside, as it stands. */
@@ -929,6 +959,7 @@ export class Viewer {
   }
 
   private updateRoofs(): void {
+    this.updateCeilings();
     this.floors.forEach((f, fi) => {
       const shown = this.roofShown(fi);
       if (f.roof) f.roof.visible = shown;
@@ -1105,15 +1136,78 @@ export class Viewer {
 
   /** Shows the whole house, or one floor with the floors above it hidden. */
   setMode(mode: "house" | "floor", floor = this.activeFloor, fly = true): void {
+    this.leaveLens();
     this.mode = mode;
     this.activeFloor = Math.max(0, Math.min(floor, this.floors.length - 1));
     if (mode === "house") this.selectedRoom = -1;
+    this.showMode();
+    this.frame(fly);
+  }
+
+  /** Lays the storeys out and redraws what depends on what is shown. */
+  private showMode(): void {
     this.layoutFloors();
     this.refreshLighting();
     this.refreshLabels();
     this.refreshMarkers();
     this.refreshTints();
-    this.frame(fly);
+  }
+
+  /**
+   * Looks out of a camera's lens: from `eye` to `target` (world), `fov` degrees from top to bottom.
+   * The house stands whole around it, its walls up and its roofs on, without pins and view cones, and
+   * the finger turns nothing. standBack() returns to the view it left; anything else that moves the
+   * view (a floor, a room, a new plan) ends it too, and onLeft hears of it.
+   */
+  standAt(eye: V3, target: V3, fov: number, fly = true): void {
+    const indoors = this.floors.some(({ fb: { floor: f } }) => eye[1] > f.elevation && eye[1] < f.elevation + f.height && f.rooms.some((r) => pointInPolygon([eye[0], eye[2]], r.points)));
+    if (this.stood && this.stood.indoors !== indoors) {
+      this.stood.indoors = indoors;
+      this.updateRoofs();
+    }
+    if (!this.stood) {
+      this.stood = {
+        mode: this.mode, room: this.selectedRoom, pos: this.camera.position.clone(), target: this.controls.target.clone(), polar: this.controls.maxPolarAngle, indoors,
+      };
+      this.mode = "house";
+      this.selectedRoom = -1;
+      this.controls.enabled = false;
+      // a lens may look up
+      this.controls.maxPolarAngle = Math.PI;
+      this.showMode();
+    }
+    this.flyTo(new Vector3(...eye), new Vector3(...target), fly, fov);
+  }
+
+  /** Back from a lens to the view it was looked through from. */
+  standBack(fly = true): void {
+    const s = this.stood;
+    if (!s) return;
+    const fov = this.camera.fov;
+    this.leaveLens();
+    this.mode = s.mode;
+    this.selectedRoom = s.room;
+    this.showMode();
+    this.setFov(fov);
+    this.flyTo(s.pos, s.target, fly);
+  }
+
+  /** The view is about to show something else than what a lens sees. */
+  private leaveLens(): void {
+    const s = this.stood;
+    if (!s) return;
+    this.stood = null;
+    this.flight = null;
+    this.controls.enabled = true;
+    this.controls.maxPolarAngle = s.polar;
+    this.setFov(FOV);
+    this.onLeft?.();
+  }
+
+  private setFov(fov: number): void {
+    if (this.camera.fov === fov) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 
   setWalls(mode: WallMode): void {
@@ -1142,6 +1236,7 @@ export class Viewer {
   }
 
   selectRoom(floor: number, room: number, fly = true): void {
+    this.leaveLens();
     if (this.mode !== "floor" || this.activeFloor !== floor) {
       this.mode = "floor";
       this.activeFloor = floor;
@@ -1261,6 +1356,7 @@ export class Viewer {
 
   /** Frames the visible floors from the front, above. */
   frame(fly: boolean): void {
+    this.standBack(false);
     if (this.room) {
       const f = this.floors[this.activeFloor];
       if (f) this.room.show(f.fb.floor, this.walls, this.cutHeight);
@@ -1371,18 +1467,19 @@ export class Viewer {
     this.flyTo(target.clone().addScaledVector(dir, dist), target, true);
   }
 
-  private flyTo(pos: Vector3, target: Vector3, animate: boolean): void {
+  private flyTo(pos: Vector3, target: Vector3, animate: boolean, fov = FOV): void {
     // with reduced motion the view jumps there
     if (!animate || reducedMotion()) {
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
+      this.setFov(fov);
       this.controls.update();
       this.flight = null;
       this.updateCutTargets(true);
       this.invalidate();
       return;
     }
-    this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: [pos, target], t: 0, dur: 0.75 };
+    this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: [pos, target], fov: [this.camera.fov, fov], t: 0, dur: 0.75 };
     this.invalidate();
   }
 
@@ -1436,6 +1533,7 @@ export class Viewer {
       fill(f.glass, f.fb.glass);
       fill(f.dyn, f.dynGeo);
       fill(f.dynGlass, f.dynGlassGeo);
+      if (f.ceiling) fill(f.ceiling, f.ceilingGeo!);
       if (f.roof) fill(f.roof, f.fb.roof);
       if (f.roofGlass) fill(f.roofGlass, f.fb.roofGlass);
       if (this.mode === "floor" && fi > this.activeFloor) continue;
@@ -1587,7 +1685,7 @@ export class Viewer {
     // with reduced motion nothing pulses (the colour still says what wants attention)
     const calm = reducedMotion();
     this.floors.forEach((f, fi) => {
-      if (this.mode === "floor" && fi !== this.activeFloor) return;
+      if (this.stood || (this.mode === "floor" && fi !== this.activeFloor)) return;
       for (const d of f.fb.floor.devices) {
         // a reading is its label, except in the editor (where its pin is what is dragged)
         if (!this.editMode && showsValue(d)) continue;
@@ -1620,7 +1718,7 @@ export class Viewer {
     const line: number[] = [], lineCol: number[] = [];
     const night = this.pal.name === "night";
     for (const [fi, f] of this.floors.entries()) {
-      if (!f.group.visible || (this.mode === "floor" && fi !== this.activeFloor)) continue;
+      if (this.stood || !f.group.visible || (this.mode === "floor" && fi !== this.activeFloor)) continue;
       for (const rig of f.fb.cameras) {
         const d = f.fb.floor.devices.find((x) => x.id === rig.id);
         const state = (d && !this.editMode && this.live?.cameraState?.(d)) || "idle";
@@ -2150,7 +2248,8 @@ export class Viewer {
       f.fb.layout.walls.forEach((w, i) => {
         if (i >= 128) return;
         let target = 0;
-        if (over || (this.walls === "low" && (this.mode === "floor" ? fi === this.activeFloor : true))) target = 1;
+        if (this.stood) target = 0;
+        else if (over || (this.walls === "low" && (this.mode === "floor" ? fi === this.activeFloor : true))) target = 1;
         else if (this.walls === "smart" && active && this.mode === "floor" && steep < 0.97) {
           const cur = getCut(f.u, i);
           if (w.exterior) {
@@ -2288,6 +2387,7 @@ export class Viewer {
       const e = fl.t < 0.5 ? 4 * fl.t ** 3 : 1 - (-2 * fl.t + 2) ** 3 / 2;
       this.camera.position.lerpVectors(fl.from[0], fl.to[0], e);
       this.controls.target.lerpVectors(fl.from[1], fl.to[1], e);
+      this.setFov(fl.fov[0] + (fl.fov[1] - fl.fov[0]) * e);
       if (fl.t >= 1) this.flight = null;
       again = true;
     }

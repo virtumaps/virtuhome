@@ -124,3 +124,16 @@ def test_stairs_that_turn_keep_where_and_how_wide():
     for bad in ({"turn_at": -1}, {"turn_at": "half"}, {"flight": -2}):
         with pytest.raises(vol.Invalid):
             schema.PLAN(plan(**bad))
+
+
+def test_bifold_doors_and_bay_roofs_are_kept():
+    door = {"id": "d", "room_id": "r", "edge": 0, "offset": 2, "width": 2.4, "height": 2.1, "sill": 0, "kind": "door", "style": "bifold"}
+    plan = lambda **more: {"version": 1, "floors": [{**FLOOR, "openings": [{**door, **more}]}]}
+    out = schema.PLAN(plan(leaves=5))["floors"][0]["openings"][0]
+    assert (out["style"], out["leaves"]) == ("bifold", 5)
+    schema.PLAN(plan(leaves=None))
+    for bad in ("many", 0, 400):
+        with pytest.raises(vol.Invalid):
+            schema.PLAN(plan(leaves=bad))
+    roof = {"id": "b", "x": 1, "z": 1, "w": 2.4, "d": 0.6, "rotation": 0, "shape": "bay", "bay": {"kind": "bow", "depth": 0.6}}
+    assert schema.PLAN({"version": 1, "floors": [{**FLOOR, "roofs": [roof]}]})["floors"][0]["roofs"][0]["bay"] == roof["bay"]

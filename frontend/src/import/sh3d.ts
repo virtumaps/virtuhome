@@ -246,7 +246,7 @@ function opening(e: XmlElement, at: Vec2, angle: number, w: number, d: number, h
   else kind = elevation < 0.25 && h > 1.8 ? "door" : "window";
   if (kind === "door" && !sashes.length && /frame|opening|arch|doorway|passage|ouverture|durchgang/.test(text)) kind = "passage";
   let style: DraftOpening["style"];
-  if (kind === "door") style = /slid/.test(text) ? "sliding" : /french|double/.test(text) && w > 1.2 ? "french" : /french|glass|glazed|patio/.test(text) ? "glazed" : undefined;
+  if (kind === "door") style = /bi-?fold|folding/.test(text) ? "bifold" : /slid/.test(text) ? "sliding" : /french|double/.test(text) && w > 1.2 ? "french" : /french|glass|glazed|patio/.test(text) ? "glazed" : undefined;
   if (kind === "window") style = /double.?hung|sash/.test(text) ? "sash" : /slid/.test(text) ? "sliding" : /fixed|round|triangle/.test(text) ? "fixed" : undefined;
   const o: DraftOpening = {
     at: place(0, inWall), along: [c, s], width: w * f("wallWidth", 1), height: h, sill: elevation, kind, style, label: name || id || undefined,

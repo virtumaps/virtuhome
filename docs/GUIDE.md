@@ -211,6 +211,7 @@ whole-house view. Tap one for its dialog.
 **Gestures**
 - **Tap a lamp or a device** to switch it. Things that can't be switched open their dialog instead. A
   switch with several gangs shows a small menu of them.
+- **Tap a camera** to look through it (see [Look through a camera](#look-through-a-camera)).
 - **Long-press** a lamp or a device for its Home Assistant dialog.
 - **Tap a lock's badge** on its door to lock or unlock it: it asks first (see
   [By hand](#by-hand)). Tap what a TV or speaker plays to play or pause it.
@@ -246,6 +247,23 @@ whole-house view. Tap one for its dialog.
 A level picked here is for this device only, and wins over the card's `quality`.
 
 ![Realistic look by day](screenshots/day.jpg)
+
+### Look through a camera
+
+Tap a camera in the 3D view and the view flies to its lens, looks the way it looks and shows its live
+picture there, with the house around it, so it is clear where in the home the picture is.
+
+- **Back**, or **Escape** on a keyboard, returns to the view you came from, and the live picture stops.
+- **Show or hide the picture** takes the picture away to see the house as the camera sees it. If the
+  two don't line up, set the camera's **Turn** and **View °** in the editor (see
+  [By hand](#by-hand)). VirtuHome can't know how far a camera is tilted, so up and down may differ a
+  little.
+- **Details**, or a tap on the picture, opens the camera's dialog. So does a long press on the camera
+  in the 3D view, and a tap on it on a [one-room card](#one-room-on-a-card).
+
+The picture is Home Assistant's own, as on a dashboard's camera card: VirtuHome neither keeps nor
+sends it anywhere. With **Tablet** graphics its edges are straight; with the others they fade into the
+house. In the demo home there is no picture, only the house from where the camera hangs.
 
 ### On a phone
 
@@ -285,6 +303,7 @@ VirtuHome (`/virtuhome`) or of a dashboard with a VirtuHome card (such as `/love
 |---|---|
 | `?room=kitchen` | A room, by its area's id or name or the room's name, in any case (`?room=living room` works too). A floor's name opens the floor |
 | `?device=binary_sensor.back_door` | The device's room, and its dialog |
+| `?camera=camera.front_door` | [Looks through the camera](#look-through-a-camera), live. A doorbell's notification can open straight on it |
 | `?show=now` | **Now**. Also `?show=leaving` (**Leaving?**), `?show=rooms`, `?show=alarm` and `?show=energy` |
 
 A link only shows something: it never switches anything. A room or device that isn't in your home
@@ -490,6 +509,7 @@ what they do when you point at them:
 - **New room: drag a rectangle**
 - **New room: click its corners, then the first one again** (or press Enter)
 - **Door: click on a wall**, then slide it along. **Window: click on a wall** works the same.
+- **Bay window: click on an outside wall** (more on bay windows below)
 - **Corner: click on an edge where it goes, drag to place it** (rooms and garden areas)
 - **Fence: click its corners, then the last one again** (or press Enter)
 - **Floor plan image: trace the rooms over an estate agent's plan** (next section)
@@ -532,6 +552,22 @@ shows it under the room's name (**20.0 m² · −36 cm**, or **215 ft² · −14
 everything in it move up or down; the ceiling stays where it is. A door or opening to a room at
 another level stands on the higher floor, with steps down into the lower room, as wide as the opening
 (a step for every 18 cm or so). For a longer flight, add **Stairs**.
+
+**Bifold doors:** add a door, type how wide it is, and pick **Bifold doors** as its style. **Leaves**
+sets how many there are (2 to 7), **Opens** whether they fold inwards or outwards, and **Fold the other
+way** which side they stack on. With a **Sensor** they fold open and shut with it.
+
+**Bay windows:** pick the bay window tool, point at an outside wall to see where the bay will stand, and
+click. It needs 1.6 m of wall with no door in it and nothing built in front. A window that is there
+becomes the bay's front one, with its sensor and its blind. Tap any of the bay's windows, or its room,
+to change it:
+- **Angled**, **Square** or **Curved**, with its **Width** and **Depth**.
+- **Also on** another floor builds the same bay there. From then on the two change together.
+- **Remove the bay** makes the wall straight again, with the front window in it.
+
+Each side of a bay is an ordinary window with a style, sensor and blind of its own. On a home with
+roofs the bay gets one too: a small roof against the wall above it, or, on the top floor, one that runs
+back into the house's.
 
 **Stairs:** add **Stairs** to a room (**Add furniture and decor** → search "stairs"). They are as tall
 as the storey, and the floor above opens over them. In the 2D plan an arrow runs from the bottom step
@@ -697,7 +733,8 @@ did, and how many devices are in areas without a room in the plan.
   (ceiling, wall, floor or table), **Height** and **Turn**, and **Remove from plan**.
 - **Cameras** show where they hang (a bullet on a bracket, a ceiling dome, a doorbell, or a camera
   on a stand) with what they see lit up to the first walls: red on motion, grey while offline. Set
-  **View °** and **Reach m** if the usual view is wrong.
+  **View °** and **Reach m** if the usual view is wrong, and **Turn** so that it looks where the
+  camera looks: [looking through it](#look-through-a-camera) then puts its picture in the right place.
 - **Doors and windows:** tap one, then pick its **Sensor** (it opens in 3D when the sensor does) and,
   for a window, its **Blind**, for a door, its **Lock**. The blind goes up and down with its
   position; one that reports a tilt (`current_tilt_position`) is drawn as a venetian blind, its
@@ -998,7 +1035,7 @@ Edit → **Home** → **Roof** works the roofs out from the plan:
    **Gambrel**, **Pyramid**, **M-shaped**, **Flat**, **Butterfly** or **Lean-to** (point at one for
    what it looks like), and its **Covering**.
 3. **Add the roof**: a roof over the top storey, and a lean-to (or flat roof) over each lower part
-   that stands against the house.
+   that stands against the house. Bay windows get a small roof of their own.
 
 Tap a roof in 3D for the storey it **Sits on**, its shape, **Pitch °**, which ends are **Joined
 next door**, **Covering** and colour, **Fascias and soffits**, **Eaves out**, **Eaves at**,
@@ -1104,6 +1141,8 @@ A Fire HD 8 runs well at **Tablet** and **Standard**; **Realistic** and above ar
   has settings for each).
 - A tablet that shows **VirtuHome** from the sidebar rather than a dashboard: sign it in as a Home
   Assistant user that isn't an administrator, so **Edit** isn't there to tap.
+- With the kiosk-mode plugin hiding Home Assistant's header, a card in a panel view (or with **Fill the
+  screen**) takes the header's place too.
 - The roof button and the graphics level are kept per device, so the tablet can differ from your
   phone.
 - The **Wall Tablet** extension adds a doorbell camera takeover, a return to the start view when

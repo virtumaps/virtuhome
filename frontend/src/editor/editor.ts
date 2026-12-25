@@ -31,7 +31,8 @@ import {
   type RoofFace, type RoofModel,
 } from "../scene/roofs";
 import { suggestRoofs, type HouseKind, type RoofChoice } from "../auto/roof";
-import { controlsFor, defaultFinish, styleOf, stylesFor } from "../scene/joinery";
+import { addBay, bayAt, changeBay, findBays, nextStorey, removeBay, type Bay } from "../auto/bays";
+import { controlsFor, defaultFinish, FOLD_LEAVES, foldLeaves, styleOf, stylesFor } from "../scene/joinery";
 import { pointInPolygon, segmentDistance } from "../model/geom";
 import { layoutWalls, openingPoint } from "../model/walls";
 import { cameraRig } from "../scene/cameras";
@@ -1897,6 +1898,7 @@ export class Editor {
       h("h4", {}, t("editor.room.inThisRoomN", { n: inRoom.length })),
       h("div", { class: "ed-chips" }, ...inRoom.map((x) => h("button", { class: "ed-chip", onclick: () => this.select({ floor: fi, kind: "furniture", id: x.id }) },
         furnitureName(x.type) ?? x.type))),
+      ...findBays(room.points).flatMap((b) => this.bayRows(fi, room, b)),
       h("h4", {}, t("editor.room.doorsAndWindowsN", { n: openings.length })),
       ...openings.map((o) => h("div", { class: "ed-card" },
         h("div", { class: "ed-row" }, h("b", {}, openingName(o.kind)), h("small", {}, t("editor.room.fixedMWide", { width: this.L.text(o.width) })),
@@ -2576,6 +2578,35 @@ export class Editor {
     ];
   }
 
+  /** A bay window's shape and size, and the storeys that have it. */
+  private bayRows(fi: number, room: Room, bay: Bay | null): (HTMLElement | null)[] {
+    if (!bay) return [];
+    const upd = (label: string, fn: (p: Plan) => void) => {
+      this.change(fn, false, label);
+      // its panes change with its shape: one that has gone hands over to the bay's room
+      const s = this.sel, f = this.plan.floors[fi];
+      if (s?.kind === "opening" && !f.openings.some((o) => o.id === s.id)) this.select({ floor: fi, kind: "room", id: room.id });
+    };
+    const to = (patch: Partial<Bay>) => upd(t("editor.bay.change"), (p) => changeBay(p, bay, patch));
+    const size = (label: string, key: "w" | "d") => [h("label", {}, label), this.length({ value: this.L.tidy(bay[key]), step: 0.05, set: (v) => to({ [key]: v! }) })];
+    const kinds: [Bay["kind"], string][] = [["canted", t("editor.bay.angled")], ["square", t("editor.bay.square")], ["bow", t("editor.bay.curved")]];
+    // the storeys over and under it whose wall is free for the same bay
+    const next = ([1, -1] as const).filter((step) => nextStorey(this.plan, fi, bay, step));
+    const like = this.plan.floors[fi].openings.find((o) => o.room_id === room.id && o.edge === (bay.edge + (bay.faces - 1) / 2) % room.points.length);
+    return [
+      h("div", { class: "ed-sub" }, t("editor.bay")),
+      h("div", { class: "ed-chips" }, ...kinds.map(([k, label]) => h("button", { class: `ed-chip${bay.kind === k ? " on" : ""}`, onclick: () => bay.kind !== k && to({ kind: k }) }, label))),
+      h("div", { class: "ed-row" }, ...size(t("editor.houses.width"), "w"), ...size(t("editor.houses.depth"), "d")),
+      h("div", { class: "ed-row" },
+        ...next.map((step) => h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.bay.add"), (p) => {
+          const at = nextStorey(p, fi, bay, step);
+          if (at) addBay(p, fi + step, at.room.id, at.edge, at.t, { kind: bay.kind, w: bay.w, d: bay.d, height: like?.height, sill: like?.sill });
+        }) }, t("editor.bay.alsoOn", { name: this.plan.floors[fi + step].name }))),
+        h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.bay.remove"), (p) => removeBay(p, fi, room.id, bay)) }, t("editor.bay.remove")),
+      ),
+    ];
+  }
+
   /** A door, window or opening: kind, style, finish, size, which way it opens, and what it is linked to. */
   private openingPanel(fi: number, o: Opening | undefined): HTMLElement {
     if (!o) return h("div", {});
@@ -2602,6 +2633,7 @@ export class Editor {
           if (k === "window" && x.sill < 0.3) x.sill = this.L.nice(0.9);
           if (k !== "window") x.sill = 0;
         })))),
+      ...(room ? this.bayRows(fi, room, bayAt(room, o.edge)) : []),
       styles ? h("div", { class: "ed-sub" }, t("editor.style")) : null,
       styles ? h("div", { class: "ed-chips" }, ...Object.entries(styles).map(([k, name]) =>
         chip(t(name), style === k, () => upd(`${t(name)} ${what}`, (x) => (x.style = k as Opening["style"]))))) : null,
@@ -2631,12 +2663,18 @@ export class Editor {
         chip(t("editor.opening.inwards"), o.swing !== "out", () => upd(t("editor.opening.openAWhatInwards", { what }), (x) => (x.swing = "in"))),
         chip(t("editor.opening.outwards"), o.swing === "out", () => upd(t("editor.opening.openAWhatOutwards", { what }), (x) => (x.swing = "out"))),
       ) : null,
+      ctl.folds ? h("div", { class: "ed-row" },
+        h("label", {}, t("editor.opening.leaves")),
+        ...Array.from({ length: FOLD_LEAVES[1] - FOLD_LEAVES[0] + 1 }, (_, i) => FOLD_LEAVES[0] + i).map((n) =>
+          chip(String(n), foldLeaves(o) === n, () => upd(t("editor.opening.leavesOf", { n }), (x) => (x.leaves = n)))),
+      ) : null,
       ctl.side ? h("div", { class: "ed-row" },
         h("label", {}, t("editor.opening.hangs")),
         chip(room ? t("editor.opening.inName", { name: room.name }) : t("editor.opening.inside"), o.swing !== "out", () => upd(t("editor.opening.hangAWhatInside", { what }), (x) => (x.swing = "in"))),
         chip(room ? t("editor.opening.outsideName", { name: room.name }) : t("editor.outside"), o.swing === "out", () => upd(t("editor.opening.hangAWhatOutside", { what }), (x) => (x.swing = "out"))),
       ) : null,
-      ctl.hinge || ctl.slide ? h("div", { class: "ed-row" },
+      ctl.hinge || ctl.slide || ctl.folds ? h("div", { class: "ed-row" },
+        ctl.folds ? h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.opening.foldTheOtherWay"), (x) => (x.hinge = x.hinge === "right" ? "left" : "right")) }, t("editor.opening.foldTheOtherWay")) : null,
         ctl.hinge ? h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.opening.flipAWhatS", { what }), (x) => (x.hinge = x.hinge === "right" ? "left" : "right")) }, t("editor.flipHinge")) : null,
         ctl.slide ? h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.opening.slideAWhatThe", { what }), (x) => (x.hinge = x.hinge === "right" ? "left" : "right")) }, t("editor.opening.slideTheOtherWay")) : null,
       ) : null,

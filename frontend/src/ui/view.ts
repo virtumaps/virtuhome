@@ -18,6 +18,7 @@ import { lockActions, needsCode } from "../live/locks";
 import type { SceneHost } from "./room-scenes";
 import type { SearchBox } from "./search";
 import type { PhoneView } from "./phone";
+import type { CameraLook } from "./look";
 import type * as RoomCard from "./room-card";
 import { ICONS } from "../scene/markers";
 import { extensionFailures, extensionSources, loadExtensions, onSources, registerView, type Place, type SourceCheck, type ReplayOptions, type ReplaySession, type Tool, type ToolHandle, type ViewHandle } from "../ext/api";
@@ -120,7 +121,7 @@ function roofSetting(): boolean | null {
 }
 
 /** What a link to VirtuHome may ask for: a room, a sheet or a device (ui/phone.ts follows it). */
-const LINK = ["room", "show", "device"];
+const LINK = ["room", "show", "device", "camera"];
 /** The link in the page's address, if it has one. */
 function linkAsked(): URLSearchParams | null {
   const q = new URLSearchParams(location.search);
@@ -264,7 +265,9 @@ export class VhView {
   private phone: PhoneView | null = null;
   private phoneLoad: Promise<PhoneView | null> | null = null;
   private phoneQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 600px) and (orientation: portrait)") : null;
-  /** A link to follow once the house shows (?room=, ?show=, ?device=). */
+  /** Looking through a camera (ui/look.ts, fetched the first time). */
+  private look: CameraLook | null = null;
+  /** A link to follow once the house shows (?room=, ?show=, ?device=, ?camera=). */
   private link = linkAsked();
   /** A room card: the whole plan (`plan` is its room cut out of it), and where the room was found. */
   private whole: Plan | null = null;
@@ -366,6 +369,10 @@ export class VhView {
     this.live.energy = this.energy;
     this.energy.onSources = () => this.onEnergy();
     this.viewer.onHit = (hit, gesture) => this.onHit(hit, gesture);
+    this.viewer.onLeft = () => {
+      this.look?.close();
+      this.look = null;
+    };
     this.root.addEventListener("pointerdown", () => callEach(this.touchListeners, undefined), { passive: true });
 
     // a long press on what a TV or speaker plays opens its dialog (a tap plays or pauses)
@@ -530,6 +537,7 @@ export class VhView {
     if (!this.replayed) this.draw(h);
     if (energyChanged) this.onEnergy();
     else this.checkParked();
+    this.look?.update();
     // the demos load no extensions: they could reach Home Assistant past the pretend states
     if (!this.unregister && !this.config.demo && !this.one) {
       const unview = registerView(this.handle());
@@ -591,6 +599,7 @@ export class VhView {
       onHit: given.onHit && isolate(given.onHit, undefined, "extension", false),
     };
     this.endReplay();
+    this.viewer.standBack(false);
     if (this.editor || !this._hass) {
       // nothing to replay into: the session ends at once
       queueMicrotask(() => options.onEnd?.());
@@ -715,13 +724,7 @@ export class VhView {
       closeSheet: () => this.closeSheet(),
       toast: (t) => this.toast(t),
       isEditing: () => !!this.editor,
-      createCard: async (config) => {
-        const helpers = (window as unknown as { loadCardHelpers?: () => Promise<{ createCardElement(c: Record<string, unknown>): HTMLElement & { hass?: unknown } }> }).loadCardHelpers;
-        if (!helpers) return null;
-        const card = (await helpers()).createCardElement(config);
-        card.hass = this._hass;
-        return card;
-      },
+      createCard: (config) => this.createCard(config),
       moreInfo: (id) => this.dialog(id),
       addTool: (tool) => this.addTool(tool),
       setRoomTint: (fn) => {
@@ -1632,6 +1635,8 @@ export class VhView {
     this.forecastStop = null;
     this.forecastFor = null;
     this.unsubscribe();
+    // a camera looked through stops streaming
+    this.viewer.standBack(false);
     // leaving the page closes the demo home: its pretend devices stop, its graphics are let go
     this.closeDemo(false);
   }
@@ -1995,6 +2000,7 @@ export class VhView {
     if (this.editor || !this._hass) return;
     // the editor works on the house as it is now
     this.endReplay();
+    this.viewer.standBack(false);
     this.closeSheet();
     this.hideFirstRun();
     // a home that gets its first rooms in this sitting opens up when the editor closes
@@ -2095,6 +2101,7 @@ export class VhView {
     const mod = await this.loadPart(() => import("./demo"), "demo");
     if (!mod || this.demo) return;
     const { openDemo } = mod;
+    this.viewer.standBack(false);
     this.closeSheet();
     this.menu.hidden = true;
     if (this.skyPanel.open) this.skyPanel.close();
@@ -2297,6 +2304,7 @@ export class VhView {
     if (hit.entity && (hit.kind === "marker" || hit.kind === "lamp" || hit.kind === "entity")) {
       if (gesture === "long") return this.dialog(hit.entity);
       if (gesture === "double") return;
+      if (domainOf(hit.entity) === "camera") return this.lookThrough(hit.entity);
       // a gate or an awning asks first
       if (hit.ask) return this.coverMenu(hit.entity, hit.at);
       const done = await toggleEntity(hass, hit.entity).catch(() => false);
@@ -2319,6 +2327,34 @@ export class VhView {
       this.closeSheet();
       if (this.viewer.selectedRoom >= 0) this.viewer.selectRoom(this.viewer.activeFloor, -1, false);
     }
+  }
+
+  /** Flies to a camera's lens and shows its live picture there. Its dialog on a room card, and when it isn't in the plan. */
+  private async lookThrough(id: string): Promise<void> {
+    const at = this.live.place(id);
+    const fb = at && !this.one ? this.viewer.floorBuild(at.floor) : undefined;
+    if (!fb?.cameras.some((c) => c.entity === id)) return this.dialog(id);
+    const mod = await this.loadPart(() => import("./look"), "look");
+    const rig = fb.cameras.find((c) => c.entity === id);
+    if (!mod || !rig || this.look || this.editor || this.replayed || this.away) return;
+    this.closeSheet();
+    this.menu.hidden = true;
+    if (this.skyPanel.open) this.skyPanel.close();
+    this.look = new mod.CameraLook({
+      root: this.root, viewer: this.viewer, entity: id, rig, base: fb.floor.elevation, name: this.nameOf(id), demo: !!this.config.demo,
+      hass: () => this._hass,
+      createCard: (config) => this.createCard(config),
+      details: () => this.dialog(id),
+    });
+  }
+
+  /** Home Assistant's own card for a config; null where its code isn't loaded (no dashboard was opened yet). */
+  private async createCard(config: Record<string, unknown>): Promise<(HTMLElement & { hass?: unknown }) | null> {
+    const helpers = (window as unknown as { loadCardHelpers?: () => Promise<{ createCardElement(c: Record<string, unknown>): HTMLElement & { hass?: unknown } }> }).loadCardHelpers;
+    if (!helpers) return null;
+    const card = (await helpers()).createCardElement(config);
+    card.hass = this._hass;
+    return card;
   }
 
   /** A small menu by the finger: each entity with its state; a tap switches it (or opens its dialog). */
@@ -2653,6 +2689,7 @@ export class VhView {
         dialog: (id) => this.dialog(id),
         openAlarm: () => this.openAlarm(),
         openEnergy: () => this.openEnergy(),
+        openCamera: (id) => void this.lookThrough(id),
         search: () => void this.openSearch(),
         roomLine: (fi, ri) => {
           const f = this.plan?.floors[fi];

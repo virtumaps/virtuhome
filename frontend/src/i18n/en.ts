@@ -345,6 +345,7 @@ export const EN = {
   "door.panel": "Panelled",
   "door.glazed": "Glazed",
   "door.french": "French doors",
+  "door.bifold": "Bifold doors",
   "door.sliding": "Sliding glass",
   "door.barn": "Barn door",
   "window.casement": "Casement",
@@ -577,6 +578,12 @@ export const EN = {
   "furniture.stairs_winder": "Winder stairs",
   "furniture.stairs_spiral": "Spiral stairs",
   "furniture.column": "Column",
+
+  // ---------------------------------------------------------------- looking through a camera
+  "look.back": "Back",
+  "look.picture": "Show or hide the picture",
+  "look.offline": "The camera is offline",
+  "look.demo": "In your own home, the live picture is here",
 
   // ---------------------------------------------------------------- smart locks
   "lock.locked": "Locked",
@@ -1069,6 +1076,8 @@ export const EN = {
   "roofShape.butterfly.hint": "Two slopes falling to a valley in the middle",
   "roofShape.m_shaped": "M-shaped",
   "roofShape.m_shaped.hint": "Two gables side by side with a valley between",
+  "roofShape.bay": "Bay",
+  "roofShape.bay.hint": "Follows a bay window round, rising to the wall behind it",
   "roofItem.window": "Roof window",
   "roofItem.chimney": "Chimney",
   "roofItem.dormer": "Dormer",

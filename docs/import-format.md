@@ -48,7 +48,7 @@ drawing to the bottom). Points are `[x, z]`.
 | `floors[]` | lowest first. `name`, `elevation` (the floor's level above the ground floor; the next one up when left out) and `height` (floor to the floor above, 2.5 m when left out) |
 | `rooms[]` | `name` and `points`: the outline's corners in order, at least three, without repeating the first at the end. A room without a name is called Room 1, Room 2… |
 | `walls[]` | optional: walls that are not on a room's edge, such as a partition across part of a room. `from`, `to`, `thickness` and `height` (both optional) |
-| `doors[]` | `at`: the middle of the door, on a room's edge. `width` (0.9 m), `height` (2 m). Optional `kind`: `"passage"` (an opening without a door) or `"garage"`, and `style`: `"flush"`, `"panel"`, `"glazed"`, `"french"`, `"sliding"` or `"barn"` |
+| `doors[]` | `at`: the middle of the door, on a room's edge. `width` (0.9 m), `height` (2 m). Optional `kind`: `"passage"` (an opening without a door) or `"garage"`, and `style`: `"flush"`, `"panel"`, `"glazed"`, `"french"`, `"bifold"`, `"sliding"` or `"barn"` |
 | `windows[]` | `at`, `width` (1.2 m), `height` (1.2 m), `sill`: the bottom edge above the floor (0.9 m). Optional `style`: `"casement"`, `"tilt"`, `"awning"`, `"sash"`, `"sliding"` or `"fixed"` |
 | `furniture[]` | `at`: the middle. `type` (see below) or `name` ("Sofa", "Kühlschrank", "lit double": common names in English, German, French, Spanish, Italian and Dutch are recognised). `width` (along its front), `depth` and `height`: the type's usual size when left out. `rotation`: degrees clockwise, 0 when its front faces down the plan, 180 up. `elevation`: its bottom above the floor (a wall cupboard) |
 

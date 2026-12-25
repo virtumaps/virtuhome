@@ -22,6 +22,11 @@ devices sit at plan points. Floors stack by elevation and link to HA floors; roo
 A floor can carry a `background` image (only the 2D editor shows it; `floorKey` leaves it out, so
 moving or fading it never rebuilds the 3D floor).
 
+A bay window isn't stored either: it is corners of its room's outline, which `auto/bays.ts` finds again
+by their shape (`findBays`), so dragging its wall takes it along. The same file builds, changes and
+removes bays with their windows, on every storey that has them, and keeps their roofs (shape `bay`) in
+step.
+
 A floor's `roofs` sit on its walls: each a rectangle (`w` along the ridge, `d` across, along the
 middle of the walls like rooms) with a shape. `scene/roofs.ts` makes every slope a plane rising from
 its eave and takes the lowest plane at each point (the highest for a butterfly), so ridges, hips and

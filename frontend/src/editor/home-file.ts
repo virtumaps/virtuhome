@@ -208,7 +208,7 @@ function checkedPlan(raw: unknown, made: unknown): Plan {
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const words = (s: string) => new Set(s.split(" "));
-const NUMBERS = words("x z y w d h rotation height elevation width offset sill edge scale opacity fov reach pots cols rows watts tilt windows pitch eaves overhang thickness spacing at angle board_width level north wall_exterior wall_interior solar_peak");
+const NUMBERS = words("x z y w d h rotation height elevation width offset sill edge scale opacity fov reach pots cols rows watts tilt windows pitch eaves overhang thickness spacing at angle board_width level north wall_exterior wall_interior solar_peak leaves");
 /** How large those may be: a piece of furniture is as long as a street at most, a string has so many panels. The rest: MAX_NUMBER. */
 const MOST: Record<string, number> = { w: 200, d: 200, h: 200, height: 200, width: 200, thickness: 200, elevation: 500, cols: 50, rows: 20 };
 const MAX_NUMBER = 100_000;

@@ -8,7 +8,7 @@ import {
   mdiRuler, mdiVectorPolylinePlus, mdiWindowClosedVariant,
 } from "@mdi/js";
 import { area, bounds, labelPoint, pointInPolygon, segmentDistance } from "../model/geom";
-import { groundOf, newId, splitEdge, type Fence, type Floor, type FloorBackground, type Furniture, type Opening, type Plan, type Room, type Vec2 } from "../model/plan";
+import { groundOf, newId, splitEdge, type BayKind, type Fence, type Floor, type FloorBackground, type Furniture, type Opening, type Plan, type Room, type Vec2 } from "../model/plan";
 import { layoutWalls } from "../model/walls";
 import { levelOf, openingSteps, stepCount } from "../model/levels";
 import { isRaised, outdoorTop, SLAB } from "../scene/build";
@@ -18,7 +18,9 @@ import { FLOOR_FINISHES, type FinishDef } from "../scene/finishes";
 import { CEILING_LAMPS, furnitureType } from "../scene/furniture-lib";
 import { isStairs, stairLayout } from "../scene/stairs";
 import { fenceStyle } from "../scene/fences";
-import { styleOf } from "../scene/joinery";
+import { foldLeaves, foldLine, styleOf } from "../scene/joinery";
+import { bayCorners } from "../scene/roofs";
+import { addBay, BAY_SIZE, placeBay } from "../auto/bays";
 import { greyPixels, imageCorners, insideImage, placeImage, prepareImage, rescale } from "./background";
 import type { FindResult } from "./roomfind";
 import { foundToPlan, startTicks, SURE } from "./roomfind-apply";
@@ -86,7 +88,10 @@ export interface Plan2DHost {
   };
 }
 
-type Tool = "select" | "rect" | "draw" | "door" | "window" | "corner" | "fence" | "image";
+type Tool = "select" | "rect" | "draw" | "door" | "window" | "bay" | "corner" | "fence" | "image";
+
+/** A wall with an angled bay in it, from above (there is none among the icons). */
+const BAY_ICON = "M1 6h6.2l2.8 7h4l2.8-7H23v3h-4.1l-2.8 7H7.9L5.1 9H1z";
 
 const NS = "http://www.w3.org/2000/svg";
 const svgIcon = (p: string) => `<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`;
@@ -287,6 +292,7 @@ export class Plan2D {
       ["draw", mdiPencilOutline, t("editor.plan.newRoomClickIts")],
       ["door", mdiDoor, t("editor.plan.doorClickOnA")],
       ["window", mdiWindowClosedVariant, t("editor.plan.windowClickOnA")],
+      ["bay", BAY_ICON, t("editor.plan.bayClickOnAn")],
       ["corner", mdiVectorPolylinePlus, t("editor.plan.cornerClickOnAn")],
       ["fence", mdiFence, t("editor.plan.fenceClickItsCorners")],
       ["image", mdiImageOutline, t("editor.plan.floorPlanImageTrace")],
@@ -367,6 +373,7 @@ export class Plan2D {
       draw: t("editor.plan.clickTheCornersOfThe"),
       door: t("editor.plan.clickOnAWall"),
       window: t("editor.plan.clickOnAWallTo"),
+      bay: t("editor.plan.clickOnAnOutsideWall"),
       corner: t("editor.plan.clickOnTheEdge"),
       fence: t("editor.plan.clickWhereTheFence"),
     }[tool]);
@@ -485,6 +492,16 @@ export class Plan2D {
               const mid = (po.t0 + po.t1) / 2;
               line(P(po.t0, 0.025), P(mid + 0.05, 0.025), "p2-leaf");
               line(P(mid - 0.05, -0.025), P(po.t1, -0.025), "p2-leaf");
+            } else if (style === "bifold") {
+              // the leaves half folded, zigzagging along the track they run in
+              const n = foldLeaves(o), l = len / n;
+              const left = (o.hinge ?? "left") === "left";
+              const pt = (u: number, v: number): Vec2 => {
+                const q = P(left ? po.t0 + u : po.t1 - u, 0);
+                return [q[0] + swing[0] * v, q[1] + swing[1] * v];
+              };
+              for (const { p, angle } of foldLine(l, n, 0.6)) line(pt(p[0], p[1]), pt(p[0] + l * Math.cos(angle), p[1] + l * Math.sin(angle)), "p2-leaf");
+              line(P(po.t0, 0), P(po.t1, 0), "p2-swing");
             } else if (style === "barn") {
               // on the wall's face, and dashed where it slides to
               const off = side * (t + 0.04);
@@ -642,6 +659,12 @@ export class Plan2D {
         const [x, y] = this.toScreen(hit.point);
         layers.guides.append(el("circle", { cx: x, cy: y, r: 6, class: "p2-place" }));
       }
+    }
+    if (this.tool === "bay" && this.hover) {
+      const hit = this.edgeAt(this.hover), size = this.newBay();
+      const place = hit && placeBay(f, hit.room, hit.edge, hit.t, size.w, size.d);
+      if (place) layers.guides.append(el("polyline", { class: "p2-drawing fill", points: this.pts(bayCorners(size.kind, place.w, size.d)
+        .map(([u, v]) => [place.mid[0] + place.dir[0] * u + place.out[0] * v, place.mid[1] + place.dir[1] * u + place.out[1] * v])) }));
     }
     if (this.measure?.length) {
       const a = this.measure[0], b = this.measure[1] ?? this.hover;
@@ -1715,6 +1738,18 @@ export class Plan2D {
       this.render();
       return;
     }
+    if (this.tool === "bay") {
+      const hit = this.edgeAt(p), size = this.newBay();
+      if (!hit || !placeBay(this.floor!, hit.room, hit.edge, hit.t, size.w, size.d)) {
+        this.host.status(t("editor.plan.aBayNeeds", { width: this.L.text(this.L.nice(BAY_SIZE.w[0] + 0.4)) }));
+        return;
+      }
+      let front: string | null = null;
+      this.host.change((pl) => (front = addBay(pl, fi, hit.room.id, hit.edge, hit.t, size)?.front ?? null), t("editor.bay.add"));
+      this.host.select(front ? { floor: fi, kind: "opening", id: front } : { floor: fi, kind: "room", id: hit.room.id });
+      this.setTool("select");
+      return;
+    }
     if (this.tool === "door" || this.tool === "window") {
       const hit = this.edgeAt(p);
       if (!hit) {
@@ -1736,6 +1771,12 @@ export class Plan2D {
       this.host.select({ floor: fi, kind: "opening", id: op.id });
       this.setTool("select");
     }
+  }
+
+  /** The bay window the tool puts in a wall: 8 ft wide and 2 ft deep in imperial. */
+  private newBay(): { kind: BayKind; w: number; d: number; height: number; sill: number } {
+    const L = this.L;
+    return { kind: "canted", w: L.nice(2.4), d: L.nice(0.6), height: L.nice(1.5), sill: L.nice(0.6) };
   }
 
   private finishRect(): void {
@@ -2058,8 +2099,8 @@ export const PLAN2D_CSS = /* css */ `
 .p2-north .s { fill: rgba(127,127,127,0.6); }
 .p2-north text { fill: #e5484d; font-weight: 700; font-size: 12px; text-anchor: middle; }
 .p2-empty { fill: #8b8d98; font-size: 14px; }
-.p2-bar { position: absolute; left: 10px; top: 10px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
-.p2-group { display: flex; gap: 2px; padding: 3px; border-radius: 14px; background: var(--vh-glass); box-shadow: 0 1px 6px rgba(0,0,0,0.16); pointer-events: auto; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.p2-bar { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+.p2-group { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 14px; background: var(--vh-glass); box-shadow: 0 1px 6px rgba(0,0,0,0.16); pointer-events: auto; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .p2-tool { width: 34px; height: 34px; border: 0; border-radius: 11px; background: none; color: var(--vh-text); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .p2-tool svg { width: 20px; height: 20px; fill: currentColor; }
 .p2-tool.on { background: var(--vh-accent); color: var(--vh-on-accent); }

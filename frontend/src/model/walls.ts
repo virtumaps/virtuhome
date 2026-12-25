@@ -185,7 +185,9 @@ function freeWall(fw: FreeWall, floor: Floor, settings: PlanSettings): WallSegme
 }
 
 /**
- * Walls meeting at an angle each reach half the other's thickness past the corner, so corners close.
+ * Walls meeting at an angle each reach half the other's thickness past the corner, so corners close. At a
+ * corner that turns less than a right angle (a bay window's) they reach only to where their outside faces
+ * meet: further, their ends would stick out of each other.
  * Where the same line carries on (a wall split where another meets it), the two parts just meet:
  * reaching into each other, their faces would overlap and flicker.
  */
@@ -194,6 +196,14 @@ export function closeCorners(walls: WallSegment[]): void {
     const carriesOn = walls.some((o) => o !== w && Math.abs(cross(o.dir, w.dir)) < 0.2
       && Math.abs(dot(sub(p, o.a), o.normal)) < 0.02 && (dist(p, o.a) < 0.02 || dist(p, o.b) < 0.02));
     if (carriesOn) return 0;
+    const ends = walls.filter((o) => o !== w && (dist(p, o.a) < 0.02 || dist(p, o.b) < 0.02));
+    if (ends.length === 1) {
+      const o = ends[0];
+      // how the way goes on round the corner
+      const on = dist(p, w.b) < dist(p, w.a) ? w.dir : scale(w.dir, -1);
+      const cos = dot(on, dist(p, o.a) < dist(p, o.b) ? o.dir : scale(o.dir, -1));
+      if (cos > 0.02 && cos < 0.9999) return Math.max(0, (o.thickness - w.thickness * cos) / (2 * Math.sqrt(1 - cos * cos)));
+    }
     let ext = 0;
     for (const o of walls) {
       if (o === w) continue;

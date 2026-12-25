@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { baysPlan } from "../dev/bays-plan";
 import { stairsPlan } from "../dev/stairs-plan";
 import { buildPlan } from "../src/import/draft";
 import { importSh3d } from "../src/import/sh3d";
@@ -191,6 +192,14 @@ describe("no flickering surfaces in a built floor", () => {
     const plan = stairsPlan();
     plan.floors.forEach((f, fi) => {
       expect(flicker(plan, null, fi), f.id).toEqual([]);
+      expect(flicker(plan, f.elevation + 1.15, fi), f.id).toEqual([]);
+    });
+  });
+
+  it("with bifold doors and bay windows", () => {
+    const plan = baysPlan();
+    plan.floors.forEach((f, fi) => {
+      expect(flicker(plan, null, fi, true), f.id).toEqual([]);
       expect(flicker(plan, f.elevation + 1.15, fi), f.id).toEqual([]);
     });
   });
