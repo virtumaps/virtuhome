@@ -24,11 +24,13 @@ export function inPanelView(node: Node | null): boolean {
 
 /**
  * A card that fills the page: the screen less Home Assistant's header and what covers a phone's
- * edges (status bar, home bar), which the view's padding keeps clear of.
+ * edges (status bar, home bar), which the view's padding keeps clear of. The kiosk-mode plugin hides
+ * the header and says so in a variable of its own, leaving Home Assistant's as it was: the card then
+ * takes the header's place too, in a panel view down to the last pixel.
  */
-const FILL_HEIGHT =
-  "calc(100vh - var(--header-height, 56px) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px))" +
-  " - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 16px)";
+export const fillHeight = (panel: boolean): string =>
+  "calc(100vh - var(--kiosk-header-height, var(--header-height, 56px)) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px))" +
+  ` - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - ${panel ? "min(16px, var(--kiosk-header-height, 16px))" : "16px"})`;
 
 export class CardImpl extends ViewHost {
   private frame: HTMLElement;
@@ -79,8 +81,8 @@ export class CardImpl extends ViewHost {
   }
 
   private applyHeight(): void {
-    const fill = this.config.fill || inPanelView(this.host);
-    this.frame.style.height = fill ? FILL_HEIGHT : `${this.config.height ?? 440}px`;
+    const panel = inPanelView(this.host);
+    this.frame.style.height = panel || this.config.fill ? fillHeight(panel) : `${this.config.height ?? 440}px`;
   }
 
   /** A room card is as high as its room (its sheet comes under it), or as the place it is given. */
