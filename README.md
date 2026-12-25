@@ -49,7 +49,7 @@ and shadows, and the weather.
   summerhouse, a log cabin, a garden office and a greenhouse with their roofs, doors and windows, and
   planters in their materials with what grows in them.
 - **Roofs:** gable, hipped, half-hipped, Dutch gable, pyramid, mansard, gambrel, lean-to, flat,
-  butterfly and M-shaped, in concrete or clay tiles, slate, pantiles, thatch, metal, felt, rubber,
+  butterfly, M-shaped and bay window roofs, in concrete or clay tiles, slate, pantiles, thatch, metal, felt, rubber,
   fibreglass, lead, sedum or conservatory glass. Semi-detached and terraced roofs carry on over the
   party wall. Add roof windows, chimneys, dormers, roof lanterns and solar panels (they shine with what
   their string makes). One tap works out the roofs from the plan: the main roof, and lean-tos where an

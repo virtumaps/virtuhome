@@ -509,6 +509,7 @@ what they do when you point at them:
 - **New room: drag a rectangle**
 - **New room: click its corners, then the first one again** (or press Enter)
 - **Door: click on a wall**, then slide it along. **Window: click on a wall** works the same.
+- **Bay window: click on an outside wall** (more on bay windows below)
 - **Corner: click on an edge where it goes, drag to place it** (rooms and garden areas)
 - **Fence: click its corners, then the last one again** (or press Enter)
 - **Floor plan image: trace the rooms over an estate agent's plan** (next section)
@@ -555,6 +556,18 @@ another level stands on the higher floor, with steps down into the lower room, a
 **Bifold doors:** add a door, type how wide it is, and pick **Bifold doors** as its style. **Leaves**
 sets how many there are (2 to 7), **Opens** whether they fold inwards or outwards, and **Fold the other
 way** which side they stack on. With a **Sensor** they fold open and shut with it.
+
+**Bay windows:** pick the bay window tool, point at an outside wall to see where the bay will stand, and
+click. It needs 1.6 m of wall with no door in it and nothing built in front. A window that is there
+becomes the bay's front one, with its sensor and its blind. Tap any of the bay's windows, or its room,
+to change it:
+- **Angled**, **Square** or **Curved**, with its **Width** and **Depth**.
+- **Also on** another floor builds the same bay there. From then on the two change together.
+- **Remove the bay** makes the wall straight again, with the front window in it.
+
+Each side of a bay is an ordinary window with a style, sensor and blind of its own. On a home with
+roofs the bay gets one too: a small roof against the wall above it, or, on the top floor, one that runs
+back into the house's.
 
 **Stairs:** add **Stairs** to a room (**Add furniture and decor** → search "stairs"). They are as tall
 as the storey, and the floor above opens over them. In the 2D plan an arrow runs from the bottom step
@@ -1022,7 +1035,7 @@ Edit → **Home** → **Roof** works the roofs out from the plan:
    **Gambrel**, **Pyramid**, **M-shaped**, **Flat**, **Butterfly** or **Lean-to** (point at one for
    what it looks like), and its **Covering**.
 3. **Add the roof**: a roof over the top storey, and a lean-to (or flat roof) over each lower part
-   that stands against the house.
+   that stands against the house. Bay windows get a small roof of their own.
 
 Tap a roof in 3D for the storey it **Sits on**, its shape, **Pitch °**, which ends are **Joined
 next door**, **Covering** and colour, **Fascias and soffits**, **Eaves out**, **Eaves at**,
@@ -1128,6 +1141,8 @@ A Fire HD 8 runs well at **Tablet** and **Standard**; **Realistic** and above ar
   has settings for each).
 - A tablet that shows **VirtuHome** from the sidebar rather than a dashboard: sign it in as a Home
   Assistant user that isn't an administrator, so **Edit** isn't there to tap.
+- With the kiosk-mode plugin hiding Home Assistant's header, a card in a panel view (or with **Fill the
+  screen**) takes the header's place too.
 - The roof button and the graphics level are kept per device, so the tablet can differ from your
   phone.
 - The **Wall Tablet** extension adds a doorbell camera takeover, a return to the start view when

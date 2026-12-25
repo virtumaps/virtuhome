@@ -33,6 +33,9 @@
   link (`?camera=camera.front_door`) lets a doorbell's notification open straight on it.
 - **Bifold doors**: a new door style, with 2 to 7 leaves that fold inwards or outwards to either side, and
   fold open and shut with their sensor.
+- **Bay windows**: a tool in the 2D plan builds an angled, square or curved bay on an outside wall, with a
+  window on each side and a roof of its own. A window that was there becomes its front, and one button
+  puts the same bay on the floor above or below.
 
 ### Changed
 - **Opens faster**: what a tablet downloads to show the house is a seventh smaller.
@@ -46,6 +49,9 @@
   the screen. The page now keeps clear of the status bar, home bar and notch on every Home Assistant
   version, upright or sideways; so does a card that fills the screen (`fill`, or in a panel view),
   and the online demo.
+- With the kiosk-mode plugin hiding Home Assistant's header, a card that fills the screen left an empty
+  strip at the bottom, as high as the header. It takes that place too now.
+- Walls that meet at an angle other than a right angle close cleanly at their corner, inside and out.
 - New stairs are as tall as their storey, so they reach the floor above and open it; they were always 2.6 m.
 - Clicking a measurement in the 2D plan opens the box to type it again; it closed at once.
 - On a phone, the demo house behind a new home's first choices no longer shows a bar of its own over

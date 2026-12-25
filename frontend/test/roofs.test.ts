@@ -12,7 +12,7 @@ const roof = (extra: Partial<Roof> = {}): Roof => ({ id: "r", x: 0, z: 0, w: 8, 
 const model = (extra: Partial<Roof> = {}, abut = {}) => roofModel(roof(extra), 5, { wallHalf: 0.14, abut });
 const A = 4.14, B = 3.14;
 
-const outlineArea = (m: RoofModel) => (m.u1 - m.u0) * (m.v1 - m.v0);
+const outlineArea = (m: RoofModel) => polyArea(m.edges.map((e) => e.a).sort((p, q) => Math.atan2(p[1], p[0]) - Math.atan2(q[1], q[0])));
 const facesArea = (m: RoofModel) => m.faces.reduce((s, f) => s + polyArea(f.poly), 0);
 const top = (_m: RoofModel, f: RoofModel["faces"][number]) => Math.max(...f.poly.map(([u, v]) => planeHeight(f.plane, u, v)));
 

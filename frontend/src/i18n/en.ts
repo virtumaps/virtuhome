@@ -1076,6 +1076,8 @@ export const EN = {
   "roofShape.butterfly.hint": "Two slopes falling to a valley in the middle",
   "roofShape.m_shaped": "M-shaped",
   "roofShape.m_shaped.hint": "Two gables side by side with a valley between",
+  "roofShape.bay": "Bay",
+  "roofShape.bay.hint": "Follows a bay window round, rising to the wall behind it",
   "roofItem.window": "Roof window",
   "roofItem.chimney": "Chimney",
   "roofItem.dormer": "Dormer",

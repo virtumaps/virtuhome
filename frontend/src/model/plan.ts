@@ -314,10 +314,14 @@ export interface Floor {
  * Roof shapes. Gable, hip, half-hip (jerkinhead) and Dutch (gablet) differ in their ends; mansard
  * (hipped) and gambrel (gable ends) have a steep lower slope under a shallow upper one; a lean-to
  * has one slope, rising to its back; a butterfly two falling to a valley; M-shaped two gables side
- * by side.
+ * by side; a bay's follows its bay window round, rising to its back.
  */
 export type RoofShape =
-  | "gable" | "hip" | "half_hip" | "dutch" | "pyramid" | "mansard" | "gambrel" | "lean_to" | "flat" | "butterfly" | "m_shaped";
+  | "gable" | "hip" | "half_hip" | "dutch" | "pyramid" | "mansard" | "gambrel" | "lean_to" | "flat" | "butterfly" | "m_shaped" | "bay";
+
+/** A bay window seen from above: angled sides, square, or curved (five flat faces). */
+export type BayKind = "canted" | "square" | "bow";
+export const BAY_KINDS: BayKind[] = ["canted", "square", "bow"];
 
 /** Ends of a roof that carry on next door (a semi-detached or terraced house): cut off flush there. */
 export type PartyEnds = "left" | "right" | "both";
@@ -336,6 +340,8 @@ export interface Roof {
   d: number;
   rotation: number;
   shape: RoofShape;
+  /** A bay window's roof: the bay's shape, and how far it stands out (the rest of `d` runs back over the house). */
+  bay?: { kind: BayKind; depth: number } | null;
   /** Slope in degrees (the upper slope of a mansard or gambrel). */
   pitch: number;
   party?: PartyEnds | null;
@@ -704,7 +710,7 @@ function normalizeOutdoor(o: OutdoorArea): OutdoorArea {
   };
 }
 
-const ROOF_SHAPES = new Set<RoofShape>(["gable", "hip", "half_hip", "dutch", "pyramid", "mansard", "gambrel", "lean_to", "flat", "butterfly", "m_shaped"]);
+const ROOF_SHAPES = new Set<RoofShape>(["gable", "hip", "half_hip", "dutch", "pyramid", "mansard", "gambrel", "lean_to", "flat", "butterfly", "m_shaped", "bay"]);
 
 /** A roof with its shape, slope and covering set, and its solar panels sized from their panels. */
 function normalizeRoof(r: Roof): Roof {
@@ -715,6 +721,7 @@ function normalizeRoof(r: Roof): Roof {
     rotation: r.rotation ?? 0,
     shape,
     pitch,
+    ...(r.bay ? { bay: { kind: BAY_KINDS.includes(r.bay.kind) ? r.bay.kind : "canted" as const, depth: Math.max(0.1, Math.min(r.d, Number(r.bay.depth) || r.d)) } } : {}),
     covering: r.covering ?? "concrete_tiles",
     items: (r.items ?? []).map((it) => (it.kind === "solar" ? normalizeSolar(it) : it)),
   };

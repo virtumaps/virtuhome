@@ -1,0 +1,505 @@
+{
+ "version": 1,
+ "name": "Bays",
+ "settings": {
+  "wall_exterior": 0.3,
+  "wall_interior": 0.12,
+  "north": 0,
+  "theme": "day",
+  "exterior_finish": "brick"
+ },
+ "floors": [
+  {
+   "id": "g",
+   "name": "Ground floor",
+   "elevation": 0,
+   "height": 2.6,
+   "rooms": [
+    {
+     "id": "f_0",
+     "name": "Three leaves",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       6,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_1",
+     "name": "Folded outside",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       6,
+       0
+      ],
+      [
+       12,
+       0
+      ],
+      [
+       12,
+       4
+      ],
+      [
+       6,
+       4
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "b_0_0",
+     "name": "Angled, two storeys",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       0,
+       -12
+      ],
+      [
+       5,
+       -12
+      ],
+      [
+       5,
+       -6
+      ],
+      [
+       3.8,
+       -6
+      ],
+      [
+       3.15,
+       -5.3
+      ],
+      [
+       1.85,
+       -5.3
+      ],
+      [
+       1.2,
+       -6
+      ],
+      [
+       0,
+       -6
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "b_1_0",
+     "name": "Curved, downstairs",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       7,
+       -12
+      ],
+      [
+       12,
+       -12
+      ],
+      [
+       12,
+       -6
+      ],
+      [
+       11,
+       -6
+      ],
+      [
+       10.48,
+       -5.54
+      ],
+      [
+       9.84,
+       -5.3
+      ],
+      [
+       9.16,
+       -5.3
+      ],
+      [
+       8.52,
+       -5.54
+      ],
+      [
+       8,
+       -6
+      ],
+      [
+       7,
+       -6
+      ]
+     ],
+     "wall_finish": "paint"
+    }
+   ],
+   "openings": [
+    {
+     "hinge": "left",
+     "swing": "out",
+     "id": "g_o0",
+     "room_id": "f_0",
+     "edge": 2,
+     "offset": 3,
+     "height": 2.1,
+     "sill": 0,
+     "kind": "door",
+     "style": "bifold",
+     "entity": "binary_sensor.fold_0_closed",
+     "width": 2.4
+    },
+    {
+     "hinge": "left",
+     "swing": "out",
+     "id": "g_o1",
+     "room_id": "f_1",
+     "edge": 2,
+     "offset": 3,
+     "height": 2.1,
+     "sill": 0,
+     "kind": "door",
+     "style": "bifold",
+     "entity": "binary_sensor.fold_1_open",
+     "width": 3.4,
+     "finish": "aluminium",
+     "color": "#3a3d42"
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "id": "g_o2",
+     "room_id": "b_0_0",
+     "edge": 4,
+     "offset": 0.65,
+     "width": 1.05
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "g_o3",
+     "room_id": "b_0_0",
+     "edge": 3,
+     "offset": 0.48,
+     "width": 0.7
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "g_o4",
+     "room_id": "b_0_0",
+     "edge": 5,
+     "offset": 0.48,
+     "width": 0.7
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "id": "g_o5",
+     "room_id": "b_1_0",
+     "edge": 5,
+     "offset": 0.34,
+     "width": 0.51
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "g_o6",
+     "room_id": "b_1_0",
+     "edge": 3,
+     "offset": 0.35,
+     "width": 0.46
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "g_o7",
+     "room_id": "b_1_0",
+     "edge": 4,
+     "offset": 0.34,
+     "width": 0.51
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "g_o8",
+     "room_id": "b_1_0",
+     "edge": 6,
+     "offset": 0.34,
+     "width": 0.51
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "g_o9",
+     "room_id": "b_1_0",
+     "edge": 7,
+     "offset": 0.35,
+     "width": 0.46
+    }
+   ],
+   "furniture": [],
+   "devices": [],
+   "walls": [],
+   "roofs": [
+    {
+     "id": "g_r0",
+     "x": 9.5,
+     "z": -5.65,
+     "w": 3,
+     "d": 0.7,
+     "rotation": 0,
+     "shape": "bay",
+     "bay": {
+      "kind": "bow",
+      "depth": 0.7
+     },
+     "pitch": 30,
+     "covering": "concrete_tiles",
+     "color": null,
+     "trim": null,
+     "items": []
+    }
+   ],
+   "ha_floor": null,
+   "outdoor": [],
+   "fences": [],
+   "background": null
+  },
+  {
+   "id": "f",
+   "name": "First floor",
+   "elevation": 2.6,
+   "height": 2.6,
+   "rooms": [
+    {
+     "id": "b_0_1",
+     "name": "Angled, two storeys",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       0,
+       -12
+      ],
+      [
+       5,
+       -12
+      ],
+      [
+       5,
+       -6
+      ],
+      [
+       3.8,
+       -6
+      ],
+      [
+       3.15,
+       -5.3
+      ],
+      [
+       1.85,
+       -5.3
+      ],
+      [
+       1.2,
+       -6
+      ],
+      [
+       0,
+       -6
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "b_1_1",
+     "name": "Curved, downstairs",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       7,
+       -12
+      ],
+      [
+       12,
+       -12
+      ],
+      [
+       12,
+       -6
+      ],
+      [
+       7,
+       -6
+      ]
+     ],
+     "wall_finish": "paint"
+    }
+   ],
+   "openings": [
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "id": "f_o0",
+     "room_id": "b_0_1",
+     "edge": 4,
+     "offset": 0.65,
+     "width": 1.05
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "f_o1",
+     "room_id": "b_0_1",
+     "edge": 3,
+     "offset": 0.48,
+     "width": 0.7
+    },
+    {
+     "hinge": "left",
+     "swing": "in",
+     "kind": "window",
+     "height": 1.5,
+     "sill": 0.6,
+     "lock": null,
+     "cover": null,
+     "entity": null,
+     "id": "f_o2",
+     "room_id": "b_0_1",
+     "edge": 5,
+     "offset": 0.48,
+     "width": 0.7
+    }
+   ],
+   "furniture": [],
+   "devices": [],
+   "walls": [],
+   "roofs": [
+    {
+     "id": "f_r0",
+     "x": 2.5,
+     "z": -9,
+     "w": 6,
+     "d": 5,
+     "rotation": 90,
+     "shape": "hip",
+     "pitch": 35,
+     "covering": "concrete_tiles",
+     "items": [],
+     "party": null
+    },
+    {
+     "id": "f_r1",
+     "x": 2.5,
+     "z": -6.37,
+     "w": 2.6,
+     "d": 2.15,
+     "rotation": 0,
+     "shape": "bay",
+     "bay": {
+      "kind": "canted",
+      "depth": 0.7
+     },
+     "pitch": 35,
+     "covering": "concrete_tiles",
+     "color": null,
+     "trim": null,
+     "items": []
+    },
+    {
+     "id": "f_r2",
+     "x": 9.5,
+     "z": -9,
+     "w": 6,
+     "d": 5,
+     "rotation": 90,
+     "shape": "gable",
+     "pitch": 35,
+     "covering": "concrete_tiles",
+     "items": [],
+     "party": null
+    }
+   ],
+   "ha_floor": null,
+   "outdoor": [],
+   "fences": [],
+   "background": null
+  }
+ ]
+}

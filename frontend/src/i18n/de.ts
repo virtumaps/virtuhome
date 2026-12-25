@@ -1000,6 +1000,8 @@ export const DE: Translation = {
   "roofShape.butterfly.hint": "Zwei Dachflächen, die zu einer Kehle in der Mitte abfallen",
   "roofShape.m_shaped": "M-Dach",
   "roofShape.m_shaped.hint": "Zwei Giebel nebeneinander mit einer Kehle dazwischen",
+  "roofShape.bay": "Erker",
+  "roofShape.bay.hint": "Folgt einem Erker und steigt zur Wand dahinter an",
   "roofItem.window": "Dachfenster",
   "roofItem.chimney": "Schornstein",
   "roofItem.dormer": "Gaube",

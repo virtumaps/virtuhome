@@ -1000,6 +1000,8 @@ export const NL: Translation = {
   "roofShape.butterfly.hint": "Twee dakvlakken die naar een kil in het midden aflopen",
   "roofShape.m_shaped": "M-dak",
   "roofShape.m_shaped.hint": "Twee puntgevels naast elkaar met een kil ertussen",
+  "roofShape.bay": "Erker",
+  "roofShape.bay.hint": "Volgt een erker en loopt op naar de muur erachter",
   "roofItem.window": "Dakraam",
   "roofItem.chimney": "Schoorsteen",
   "roofItem.dormer": "Dakkapel",

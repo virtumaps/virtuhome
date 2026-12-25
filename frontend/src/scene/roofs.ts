@@ -8,7 +8,7 @@
 // plane. Walls fill up to the roof wherever it rises above them (gables, a lean-to's back, a
 // butterfly's front), and fascias and soffits finish its edges. A dormer and a lantern are small
 // roofs of their own, built the same way.
-import { PANEL, panelOf, solarSize, type Floor, type Plan, type Roof, type RoofItem, type RoofShape, type Vec2 } from "../model/plan";
+import { PANEL, panelOf, solarSize, type BayKind, type Floor, type Plan, type Roof, type RoofItem, type RoofShape, type Vec2 } from "../model/plan";
 import { pointInPolygon } from "../model/geom";
 import { EXTERIOR_FINISHES, JOINERY_FINISHES, parseHex, ROOF_COVERINGS, type FinishDef } from "./finishes";
 import { ROOM_OUTSIDE, type Geo, type V3 } from "./geo";
@@ -48,6 +48,23 @@ export interface Sides {
   front: boolean;
 }
 
+/** One straight side of a roof's outline, with the wall under it, both going round the same way. */
+export interface RoofEdge {
+  /** Which side it is; null for a bay's angled ones. */
+  side: keyof Sides | null;
+  a: Vec2;
+  b: Vec2;
+  /** The wall's outside face under it. */
+  wa: Vec2;
+  wb: Vec2;
+  /** Pointing out of the roof; the wall lies `c` along it from the roof's middle, the edge `past` further. */
+  n: Vec2;
+  c: number;
+  past: number;
+  /** Where a bay window stands in the way, from `a` on: the eaves stop on either side of it. */
+  gaps: [number, number][];
+}
+
 export interface RoofModel {
   roof: Roof;
   /** The eaves' height (world y). */
@@ -62,6 +79,7 @@ export interface RoofModel {
   v1: number;
   zones: Zone[];
   faces: RoofFace[];
+  edges: RoofEdge[];
   /** Vertical thickness. */
   T: number;
   /** Sides standing against a taller wall: nothing is drawn there. */
@@ -89,9 +107,20 @@ export const ROOF_SHAPES: Record<RoofShape, { label: PlainKey; pitch: number; hi
   flat: { label: "roofShape.flat", pitch: 0, hint: "roofShape.flat.hint" },
   butterfly: { label: "roofShape.butterfly", pitch: 12, hint: "roofShape.butterfly.hint" },
   m_shaped: { label: "roofShape.m_shaped", pitch: 35, hint: "roofShape.m_shaped.hint" },
+  bay: { label: "roofShape.bay", pitch: 30, hint: "roofShape.bay.hint" },
 };
 
 export const ROOF_SHAPE_ORDER = Object.keys(ROOF_SHAPES) as RoofShape[];
+
+/**
+ * A bay's corners from one foot to the other: along the wall from its middle, and out of it. Angled
+ * sides stand at 45 degrees while there is room for a front as wide as both; a curve is five flat faces.
+ */
+export function bayCorners(kind: BayKind, w: number, d: number): Vec2[] {
+  const inset = kind === "square" ? 0 : Math.min(d, w / 4);
+  const half: Vec2[] = kind === "bow" ? [[-w / 2, 0], [-0.3265 * w, 0.653 * d], [-0.1135 * w, d]] : [[-w / 2, 0], [inset - w / 2, d]];
+  return [...half, ...half.map(([u, v]): Vec2 => [-u, v]).reverse()];
+}
 
 const RAD = Math.PI / 180;
 /** A flat roof's deck stands this far over the walls. */
@@ -161,10 +190,10 @@ export function roofModel(r: Roof, base: number, opt: RoofOptions): RoofModel {
   const abut: Sides = { left: false, right: false, back: false, front: false, ...opt.abut };
   const oh = Math.max(0, r.overhang ?? (shape === "flat" ? (r.parapet ? 0 : 0.1) : glass ? 0.08 : 0.3));
   const verge = Math.min(oh, 0.15);
-  const hipped = shape === "hip" || shape === "pyramid" || shape === "mansard" || shape === "dutch";
+  const hipped = shape === "hip" || shape === "pyramid" || shape === "mansard" || shape === "dutch" || shape === "bay";
   // how far the outline reaches past the walls on each side
   const reach = (side: keyof Sides, normal: number): number => {
-    if (abut[side]) return -0.02;
+    if (abut[side]) return shape === "bay" ? -0.04 : -0.02;
     if ((side === "left" && party.left) || (side === "right" && party.right)) return 0;
     if (shape === "flat" && r.parapet) return 0;
     // a flat roof's edge stands proud of the wall under it, never in its plane
@@ -173,7 +202,7 @@ export function roofModel(r: Roof, base: number, opt: RoofOptions): RoofModel {
   };
   const oL = reach("left", hipped ? oh : verge);
   const oR = reach("right", hipped ? oh : verge);
-  const oB = reach("back", shape === "lean_to" ? Math.min(oh, 0.1) : oh);
+  const oB = reach("back", shape === "lean_to" || shape === "bay" ? Math.min(oh, 0.1) : oh);
   const oF = reach("front", oh);
   const u0 = -A - oL, u1 = A + oR, v0 = -B - oB, v1 = B + oF;
 
@@ -184,6 +213,17 @@ export function roofModel(r: Roof, base: number, opt: RoofOptions): RoofModel {
   const ends = (k: number, h0 = 0): RoofPlane[] => [...(party.left ? [] : [left(k, h0)]), ...(party.right ? [] : [right(k, h0)])];
   const whole = (planes: RoofPlane[], max = false): Zone[] => [{ u0, u1, v0, v1, planes, max }];
   const gablets: RoofModel["gablets"] = [];
+  // a bay's angled sides, each sloping up from the wall under it
+  const angled: RoofPlane[] = [];
+  if (shape === "bay") {
+    const depth = r.bay?.depth ?? r.d;
+    const pts = bayCorners(r.bay?.kind ?? "canted", r.w, depth);
+    pts.slice(1).forEach((q, i) => {
+      const p = pts[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const n: Vec2 = [(p[1] - q[1]) / l, (q[0] - p[0]) / l];
+      if (Math.abs(n[0]) > 1e-6 && n[1] > 1e-6) angled.push({ n, c: n[0] * p[0] + n[1] * (p[1] + r.d / 2 - depth) + t, k: tan, h0: 0 });
+    });
+  }
   let zones: Zone[];
   switch (shape) {
     case "hip":
@@ -224,6 +264,9 @@ export function roofModel(r: Roof, base: number, opt: RoofOptions): RoofModel {
       zones = whole(sides.flatMap(pair));
       break;
     }
+    case "bay":
+      zones = whole([front, ...ends(tan), ...angled]);
+      break;
     case "lean_to":
       zones = whole([front]);
       break;
@@ -246,14 +289,27 @@ export function roofModel(r: Roof, base: number, opt: RoofOptions): RoofModel {
   if (lift) zones = zones.map((z) => ({ ...z, planes: z.planes.map((p) => ({ ...p, h0: p.h0 + lift })) }));
   const rad = (r.rotation ?? 0) * RAD;
   const m: RoofModel = {
-    roof: r, base, A, B, u0, u1, v0, v1, zones, faces: [], abut, party, gablets: gablets.map((g) => ({ ...g, foot: g.foot + lift })),
+    roof: r, base, A, B, u0, u1, v0, v1, zones, faces: [], edges: [], abut, party, gablets: gablets.map((g) => ({ ...g, foot: g.foot + lift })),
     T: glass ? 0.07 : shape === "flat" ? 0.3 : 0.2,
     cos: Math.cos(rad), sin: Math.sin(rad), glass,
   };
+  const within = (pts: Vec2[], past: number) => clipPolygon(pts, angled.map(({ n, c }) => (p: Vec2) => c + past - n[0] * p[0] - n[1] * p[1]));
+  const outline = within([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], oh);
+  const walls = within([[-A, -B], [A, -B], [A, B], [-A, B]], 0);
+  const sides: [RoofEdge["side"], Vec2, number, number][] = [
+    ...angled.map(({ n, c }): [null, Vec2, number, number] => [null, n, c, oh]),
+    ["front", [0, 1], B, oF], ["back", [0, -1], B, oB], ["left", [-1, 0], A, oL], ["right", [1, 0], A, oR],
+  ];
+  for (const [side, n, c, past] of sides) {
+    // the outline's stretch along a line
+    const on = (pts: Vec2[], at: number) => pts.map((p, i) => [p, pts[(i + 1) % pts.length]]).find((s) => s.every((p) => Math.abs(n[0] * p[0] + n[1] * p[1] - at) < 1e-6));
+    const e = on(outline, c + past), w = on(walls, c);
+    if (e && w) m.edges.push({ side, a: e[0], b: e[1], wa: w[0], wb: w[1], n, c, past, gaps: [] });
+  }
   m.faces = zones.flatMap((z, zi) => z.planes.map((plane, pi) => {
     const others = z.planes.filter((_, j) => j !== pi);
     // where this plane is the lowest (or highest): plane_j - plane_i >= 0 for every other j
-    const poly = clipPolygon([[z.u0, z.v0], [z.u1, z.v0], [z.u1, z.v1], [z.u0, z.v1]], others.map((o) => (p: Vec2) => {
+    const poly = clipPolygon(within([[z.u0, z.v0], [z.u1, z.v0], [z.u1, z.v1], [z.u0, z.v1]], oh), others.map((o) => (p: Vec2) => {
       const d = planeHeight(o, p[0], p[1]) - planeHeight(plane, p[0], p[1]);
       return z.max ? -d : d;
     }));
@@ -410,12 +466,46 @@ export function abutting(plan: Plan, fi: number, r: Roof): Sides {
 /** The models of a storey's roofs, eaves on its walls. */
 export function floorRoofs(plan: Plan, fi: number): RoofModel[] {
   const floor = plan.floors[fi];
-  return (floor.roofs ?? []).map((r, k) => roofModel(r, floor.elevation + (r.eaves ?? floor.height), {
+  const models = (floor.roofs ?? []).map((r, k) => roofModel(r, floor.elevation + (r.eaves ?? floor.height), {
     wallHalf: plan.settings.wall_exterior / 2,
     abut: abutting(plan, fi, r),
     // later roofs a hair above earlier ones: two never share a plane
     lift: k * 0.002,
   }));
+  // a bay's room reaches under the house's eaves
+  for (const b of models) if (b.roof.shape === "bay") for (const m of models) if (m.roof.shape !== "bay") for (const e of m.edges) {
+    if (profile(m, e.a, e.b).some((p) => p[2] > 0.01 || p[3] > 0.01)) continue;
+    const { len, dir } = run(e);
+    // the wall line under the eave, held against the bay's walls
+    const on = (t: number) => toRoofFrame(b, fromRoofFrame(m, e.a[0] + dir[0] * t - e.n[0] * e.past, e.a[1] + dir[1] * t - e.n[1] * e.past));
+    let t0 = 0, t1 = len;
+    for (const w of b.edges) {
+      const [f0, f1] = [on(0), on(len)].map((p) => w.c - w.n[0] * p[0] - w.n[1] * p[1]);
+      if (f0 < 0 && f1 < 0) t1 = -1;
+      else if (f0 < 0) t0 = Math.max(t0, (len * f0) / (f0 - f1));
+      else if (f1 < 0) t1 = Math.min(t1, (len * f0) / (f0 - f1));
+    }
+    if (t1 - t0 > 0.2) e.gaps.push([t0, t1]);
+  }
+  return models;
+}
+
+/** An edge's length and direction. */
+function run(e: RoofEdge): { len: number; dir: Vec2 } {
+  const len = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
+  return { len, dir: [(e.b[0] - e.a[0]) / len, (e.b[1] - e.a[1]) / len] };
+}
+
+/** A slope without the eaves a bay stands in the way of. */
+function besideBays(m: RoofModel, poly: Vec2[]): Vec2[][] {
+  let out = [poly];
+  for (const e of m.edges) for (const [t0, t1] of e.gaps) {
+    const { dir } = run(e);
+    const past = (p: Vec2) => e.n[0] * p[0] + e.n[1] * p[1] - e.c, t = (p: Vec2) => (p[0] - e.a[0]) * dir[0] + (p[1] - e.a[1]) * dir[1];
+    out = out.flatMap((q) => [[(p: Vec2) => -past(p)], [past, (p: Vec2) => t0 - t(p)], [past, (p: Vec2) => t(p) - t1]].map((cuts) => clipPolygon(q, cuts)))
+      .filter((q) => q.length >= 3 && polyArea(q) > 1e-6);
+  }
+  return out;
 }
 
 /** Where an item stands on its roof: the face, its frame (across, up the slope, out) and its middle. */
@@ -658,32 +748,29 @@ export function drawRoof(m: RoofModel, d: RoofDraw, look?: { cover?: Look; trim?
   const wall: Look = look?.wall ?? d.exterior;
 
   // the slopes, their texture laid along the eaves and up the slope
-  for (const f of m.faces) {
+  for (const f of m.faces) for (const poly of besideBays(m, f.poly)) {
     const n = faceNormal(m, f);
-    const pts = f.poly.map(([u, v]) => toWorld(m, u, v, m.base + planeHeight(f.plane, u, v)));
+    const pts = poly.map(([u, v]) => toWorld(m, u, v, m.base + planeHeight(f.plane, u, v)));
     const target = m.glass ? d.glass : g;
     if (!m.glass) target.useSurface(cover.surf);
     const ids = fan(target, pts, n, m.glass ? d.colour(def.color, true) : cover.col);
     const sec = Math.sqrt(1 + f.plane.k * f.plane.k);
-    f.poly.forEach(([u, v], i) => {
+    poly.forEach(([u, v], i) => {
       const vi = ids[i];
       const p = f.plane;
       target.uv[vi * 2] = f.plane.k > 1e-6 ? -p.n[1] * u + p.n[0] * v : u;
       target.uv[vi * 2 + 1] = f.plane.k > 1e-6 ? (p.c - (p.n[0] * u + p.n[1] * v)) * sec : v;
     });
-    if (m.glass) glazingBars(m, f, d, trim);
   }
+  if (m.glass) for (const f of m.faces) glazingBars(m, f, d, trim);
 
   // ridge and hip tiles along the edges where two slopes meet at the top
   if (!m.glass && r.shape !== "flat") ridgeTiles(m, d, cover);
 
   // walls up to the roof (gables, a lean-to's back, a butterfly's sides), not where it stands against a wall
-  const { A, B, T } = m;
+  const { B, T } = m;
   g.useSurface(wall.surf);
-  if (!m.abut.left) fill(g, m, [-A, B], [-A, -B], [-1, 0], 0, -T, wall.col);
-  if (!m.abut.right) fill(g, m, [A, -B], [A, B], [1, 0], 0, -T, wall.col);
-  if (!m.abut.back) fill(g, m, [-A, -B], [A, -B], [0, -1], 0, -T, wall.col);
-  if (!m.abut.front) fill(g, m, [A, B], [-A, B], [0, 1], 0, -T, wall.col);
+  for (const e of m.edges) if (!e.side || !m.abut[e.side]) fill(g, m, e.wa, e.wb, e.n, 0, -T, wall.col);
   // a Dutch gable's gablet: the little gable above the hips
   for (const gb of m.gablets) {
     const z = m.zones[0];
@@ -694,29 +781,20 @@ export function drawRoof(m: RoofModel, d: RoofDraw, look?: { cover?: Look; trim?
   }
 
   // edges: fascias at the eaves, bargeboards at the verges, the cut at a party wall
-  const sides: [keyof Sides, Vec2, Vec2, Vec2, 0 | 1, number, number][] = [
-    // side, from, to, outwards, the axis it runs along, how far it reaches past the wall, the wall's half length
-    ["left", [m.u0, m.v1], [m.u0, m.v0], [-1, 0], 1, -A - m.u0, B],
-    ["right", [m.u1, m.v0], [m.u1, m.v1], [1, 0], 1, m.u1 - A, B],
-    ["back", [m.u0, m.v0], [m.u1, m.v0], [0, -1], 0, -B - m.v0, A],
-    ["front", [m.u1, m.v1], [m.u0, m.v1], [0, 1], 0, m.v1 - B, A],
-  ];
-  for (const [side, a, b, out, axis, past, half] of sides) {
+  for (const e of m.edges) {
+    const { side, a, b, wa, wb, n: out, past, gaps } = e;
     // a parapet stands where the edge would be
-    if (m.abut[side] || (r.shape === "flat" && r.parapet)) continue;
+    if ((side && m.abut[side]) || (r.shape === "flat" && r.parapet)) continue;
     const party = (side === "left" && m.party.left) || (side === "right" && m.party.right);
     const lookE = party ? wall : trim;
     g.useSurface(lookE.surf);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const dir: Vec2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    const { dir } = run(e);
     // flush with the wall under it, the edge stops at the wall's top there: never in the wall's plane
-    let over: [number, number] | null = null;
-    if (past < 0.005) {
-      const t1 = (-half - a[axis]) / dir[axis], t2 = (half - a[axis]) / dir[axis];
-      over = [Math.min(t1, t2), Math.max(t1, t2)];
-    }
-    for (const [t0, t1, y0, y1] of profile(m, a, b, over ?? [])) {
+    const along = (p: Vec2) => (p[0] - a[0]) * dir[0] + (p[1] - a[1]) * dir[1];
+    const over = past < 0.005 ? [along(wa), along(wb)] : null;
+    for (const [t0, t1, y0, y1] of profile(m, a, b, [...(over ?? []), ...gaps.flat()])) {
       const tm = (t0 + t1) / 2;
+      if (gaps.some((g) => tm > g[0] && tm < g[1])) continue;
       const floorY = over && tm > over[0] && tm < over[1] ? 0 : -Infinity;
       band(g, m, a, dir, out, t0, t1, y0, y1, T, floorY, lookE.col);
     }
@@ -725,17 +803,14 @@ export function drawRoof(m: RoofModel, d: RoofDraw, look?: { cover?: Look; trim?
   // soffits: under the overhangs only (inside, the house hides the roof's underside)
   if (!m.glass) {
     g.useSurface(trim.surf);
-    const bands: ((p: Vec2) => number)[][] = [
-      [(p) => p[1] - B],
-      [(p) => -B - p[1]],
-      [(p) => p[0] - A, (p) => B - p[1], (p) => p[1] + B],
-      [(p) => -A - p[0], (p) => B - p[1], (p) => p[1] + B],
-    ];
+    // past each side's wall, but not past the walls of the sides before it
+    const off = (e: RoofEdge, p: Vec2) => e.n[0] * p[0] + e.n[1] * p[1] - e.c;
+    const bands = m.edges.map((e, i) => [(p: Vec2) => off(e, p), ...m.edges.slice(0, i).map((o) => (p: Vec2) => -off(o, p))]);
     for (const f of m.faces) {
       const n = faceNormal(m, f);
       const down: V3 = [-n[0], -n[1], -n[2]];
-      for (const band of bands) {
-        const poly = clipPolygon(f.poly, band);
+      for (const band of bands) for (const part of besideBays(m, f.poly)) {
+        const poly = clipPolygon(part, band);
         if (poly.length < 3 || polyArea(poly) < 1e-4) continue;
         fan(g, poly.map(([u, v]) => toWorld(m, u, v, m.base + planeHeight(f.plane, u, v) - T)), down, trim.col);
       }
@@ -776,6 +851,8 @@ function ridgeTiles(m: RoofModel, d: RoofDraw, cover: Look): void {
       const A3 = toWorld(m, a[0], a[1], m.base + planeHeight(f.plane, a[0], a[1]));
       const B3 = toWorld(m, b[0], b[1], m.base + planeHeight(f.plane, b[0], b[1]));
       const n1 = faceNormal(m, f), n2 = faceNormal(m, other);
+      // a curved bay's faces hardly turn from one to the next: a crease, no tiles
+      if (m.roof.shape === "bay" && n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] > 0.96) return;
       const e = norm3([B3[0] - A3[0], B3[1] - A3[1], B3[2] - A3[2]]);
       // across each face, square to the edge, pointing into it
       const into = (n: V3, face: RoofFace): V3 => {
@@ -815,15 +892,10 @@ function gutters(m: RoofModel, d: RoofDraw): void {
  * `len` metres, `out` pointing away from the roof.
  */
 export function eaveLines(m: RoofModel): { a: V3; dir: Vec2; out: Vec2; len: number }[] {
-  const sides: [keyof Sides, Vec2, Vec2, Vec2][] = [
-    ["front", [m.u0, m.v1], [m.u1, m.v1], [0, 1]],
-    ["back", [m.u1, m.v0], [m.u0, m.v0], [0, -1]],
-    ["left", [m.u0, m.v0], [m.u0, m.v1], [-1, 0]],
-    ["right", [m.u1, m.v1], [m.u1, m.v0], [1, 0]],
-  ];
   const out: { a: V3; dir: Vec2; out: Vec2; len: number }[] = [];
-  for (const [side, a, b, o] of sides) {
-    if (m.abut[side] || (side === "left" && m.party.left) || (side === "right" && m.party.right)) continue;
+  for (const e of m.edges) {
+    const { side, a: b, b: a, n: o, gaps } = e;
+    if ((side && m.abut[side]) || (side === "left" && m.party.left) || (side === "right" && m.party.right)) continue;
     // an eave is level along its length, with the roof rising inwards from it
     const p = profile(m, a, b);
     if (!p.length) continue;
@@ -831,9 +903,15 @@ export function eaveLines(m: RoofModel): { a: V3; dir: Vec2; out: Vec2; len: num
     if (p.some(([, , y0, y1]) => Math.abs(y0 - y) > 0.01 || Math.abs(y1 - y) > 0.01)) continue;
     const mid: Vec2 = [(a[0] + b[0]) / 2 - o[0] * 0.3, (a[1] + b[1]) / 2 - o[1] * 0.3];
     if (roofHeight(m, mid[0], mid[1]) <= y + 0.01) continue;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const [ax, az] = fromRoofFrame(m, a[0], a[1]);
-    out.push({ a: [ax, m.base + y - m.T * 0.35, az], dir: dirOf(m, (b[0] - a[0]) / len, (b[1] - a[1]) / len), out: dirOf(m, o[0], o[1]), len });
+    // on either side of a bay's room
+    const { len } = run(e), dir: Vec2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    const stops = [0, ...gaps.map(([t0, t1]) => [len - t1, len - t0]).sort((x, y) => x[0] - y[0]).flat(), len];
+    for (let i = 0; i + 1 < stops.length; i += 2) {
+      const [from, to] = [stops[i], stops[i + 1]];
+      if (to - from < 0.05) continue;
+      const [ax, az] = fromRoofFrame(m, a[0] + dir[0] * from, a[1] + dir[1] * from);
+      out.push({ a: [ax, m.base + y - m.T * 0.35, az], dir: dirOf(m, dir[0], dir[1]), out: dirOf(m, o[0], o[1]), len: to - from });
+    }
   }
   return out;
 }
