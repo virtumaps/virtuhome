@@ -2,8 +2,9 @@
 // the plan fixtures through VirtuHome's WebSocket API and checks in headless Chrome that each one
 // draws in the panel, that the editor opens and a save survives a reload, that axe-core finds no
 // serious accessibility problems in the panel and a card, that the demo home opens without saving or
-// calling a service, that a dashboard card draws, and that the diagnostics download works without
-// names from the plan in it.
+// calling a service, that the home goes out as a file and comes back whole with its floor plan picture,
+// that a dashboard card draws the house and room cards their rooms, and that the diagnostics download
+// works without names from the plan in it.
 //
 //   node tests/e2e/run.mjs --python <the Python Home Assistant is installed in> [--port 8131]
 //                          [--dir <new folder for the config, logs and screenshots>] [--chrome <path>]
@@ -12,6 +13,7 @@
 // $CHROME, Google Chrome on a Mac, or Playwright's own Chromium (`npx playwright-core install chromium`).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -233,6 +235,34 @@ function planStrings(plan) {
   return [...out].filter((s) => typeof s === "string" && s.length > 1);
 }
 
+/** A floor plan picture: a small PNG with a few lines on white. */
+function picture(width = 320, height = 240) {
+  const chunk = (name, body) => {
+    const out = Buffer.alloc(12 + body.length);
+    out.writeUInt32BE(body.length, 0);
+    out.write(name, 4, "latin1");
+    body.copy(out, 8);
+    let c = 0xffffffff;
+    for (const b of out.subarray(4, 8 + body.length)) {
+      c ^= b;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    out.writeUInt32BE((c ^ 0xffffffff) >>> 0, 8 + body.length);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 0, 0, 0, 0], 8);
+  // a byte before each row says how it is packed (not at all)
+  const rows = Buffer.alloc((width + 1) * height, 255);
+  for (let y = 0; y < height; y++) {
+    rows[y * (width + 1)] = 0;
+    for (let x = 0; x < width; x++) if (x % 100 < 3 || y % 80 < 3) rows[y * (width + 1) + 1 + x] = 0;
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+
 // ------------------------------------------------------------------ the run
 
 async function run() {
@@ -274,7 +304,7 @@ async function run() {
     await page.goto(`${url}/virtuhome`);
     const choices = page.locator(`${panel} .vh-start-choice`);
     await choices.first().waitFor({ state: "visible", timeout: 30_000 });
-    check((await choices.count()) === 4, `the first run offers ${await choices.count()} ways to start, not four`);
+    check((await choices.count()) === 5, `the first run offers ${await choices.count()} ways to start, not five`);
     // it offers the demo home, and shows that house behind the choices
     await page.locator(`${panel} .vh-start-demo`).waitFor({ state: "visible", timeout: 30_000 });
     const p = await waitDrawn(page, `${panel} .vh-hero`);
@@ -389,6 +419,48 @@ async function run() {
     return `${p.share}% of the demo drawn; meanwhile the page sent ${[...new Set(during)].join(", ") || "nothing"}, no service call or save`;
   });
 
+  await step("The home downloads as a file, and opening it brings everything back, the floor plan picture too", async () => {
+    const plan = readFixture(newest);
+    const png = picture();
+    const { file } = await ws.call({ type: "virtuhome/background/upload", floor_id: plan.floors[0].id, offset: 0, data: png.toString("base64"), done: true });
+    plan.floors[0].background = { file, width: 320, height: 240, scale: 0.02, x: 0, z: 0, rotation: 0, opacity: 0.5, scaled: true };
+    plan.settings.units = "imperial";
+    await ws.call({ type: "virtuhome/plan/save", plan });
+    const kept = (await ws.call({ type: "virtuhome/plan/get" })).plan;
+    await page.reload();
+    await waitDrawn(page, panel);
+    await page.locator(`${panel} .vh-edit`).click();
+    await openPart(page, panel, "Home file");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator(`${panel} .ed-btn`, { hasText: "Download the home" }).click()]);
+    check(/^home-\d{4}-\d\d-\d\d\.virtuhome$/.test(download.suggestedFilename()), `the file is called ${download.suggestedFilename()}`);
+    const saved = join(dir, "home.virtuhome");
+    await download.saveAs(saved);
+    // another home, without the picture; its restore points still have it
+    await ws.call({ type: "virtuhome/plan/save", plan: readFixture(fixtures[0]) });
+    await page.reload();
+    await waitDrawn(page, panel);
+    await page.locator(`${panel} .vh-edit`).click();
+    await openPart(page, panel, "Home file");
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(`${panel} .ed-btn`, { hasText: "Open a home file" }).click()]);
+    await chooser.setFiles(saved);
+    await page.locator(`${panel} .ed-btn`, { hasText: "Open it" }).click();
+    let now;
+    await until(async () => {
+      now = (await ws.call({ type: "virtuhome/plan/get" })).plan;
+      return { ok: !!now.floors[0].background };
+    }, "the home in the file was not saved");
+    await page.screenshot({ path: join(shots, "home-file.png") });
+    // the links' ids are looked up again in the Home Assistant it is opened in
+    const same = (p) => canonical({ ...normalizePlan(structuredClone(p)), links: null });
+    check(same(now) === same(kept), "the home opened from the file differs from the one downloaded");
+    const back = await fetch(`${url}/api/virtuhome/background/${now.floors[0].background.file}`, { headers: { Authorization: `Bearer ${token}` } });
+    check(back.ok && Buffer.from(await back.arrayBuffer()).equals(png), `the picture did not come back (HTTP ${back.status})`);
+    const [point] = await ws.call({ type: "virtuhome/history/list" });
+    check(point?.label === "Before a home file" || point?.floors === readFixture(fixtures[0]).floors.length, `the last restore point is ${JSON.stringify(point)}`);
+    await page.locator(`${panel} .ed-head button[title="Close"]`).click();
+    return `${Math.round(readFileSync(saved).length / 1024)} KB`;
+  });
+
   await step("A dashboard card draws the house", async () => {
     await ws.call({ type: "lovelace/dashboards/create", url_path: DASHBOARD, title: "VirtuHome e2e", mode: "storage", show_in_sidebar: true, require_admin: false });
     await ws.call({ type: "lovelace/config/save", url_path: DASHBOARD, config: { views: [{ title: "Home", cards: [{ type: "custom:virtuhome-card", height: 480 }] }] } });
@@ -397,6 +469,27 @@ async function run() {
     await page.screenshot({ path: join(shots, "card.png") });
     await noSeriousProblems(page, "virtuhome-card");
     return `${p.share}% of the view drawn, and axe finds no serious problems in it`;
+  });
+
+  await step("Room cards draw their rooms, and one whose room has gone says so", async () => {
+    const { plan } = await ws.call({ type: "virtuhome/plan/get" });
+    const card = (room) => ({ type: "custom:virtuhome-card", room });
+    const rooms = plan.floors.flatMap((f) => f.rooms).slice(0, 6).map((r) => card(r.id));
+    const views = [{ title: "Rooms", cards: rooms }, { title: "Sheet", cards: [{ ...rooms[0], room_sheet: true }] }, { title: "Gone", cards: [card("a room that has gone")] }];
+    await ws.call({ type: "lovelace/config/save", url_path: DASHBOARD, config: { views } });
+    await page.goto(`${url}/${DASHBOARD}/0`);
+    for (let i = 0; i < rooms.length; i++) await waitDrawn(page, `:nth-match(virtuhome-card, ${i + 1})`);
+    await page.screenshot({ path: join(shots, "rooms.png") });
+    await noSeriousProblems(page, "virtuhome-card");
+    await page.goto(`${url}/${DASHBOARD}/1`);
+    await waitDrawn(page, "virtuhome-card");
+    await page.screenshot({ path: join(shots, "room-sheet.png") });
+    await noSeriousProblems(page, "virtuhome-card");
+    await page.goto(`${url}/${DASHBOARD}/2`);
+    await page.locator("virtuhome-card", { hasText: "Room not found" }).waitFor({ state: "visible", timeout: 30_000 });
+    const { room_cards: found } = await ws.call({ type: "virtuhome/checks" });
+    check(found.length === rooms.length + 2 && found.some((c) => c.room === "a room that has gone"), `room cards found: ${JSON.stringify(found)}`);
+    return `${rooms.length} on one page`;
   });
 
   await step("An error report from the frontend is kept, without names", async () => {

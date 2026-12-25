@@ -4,9 +4,10 @@ import { zonedParts } from "./clock";
 import { barChips, decorShown, normalizePlan, spaces, type Plan, type Floor, type Repair, type Space, type ThemeName } from "../model/plan";
 import { canFollow, entityRegistry, followRenames } from "../model/links";
 import { areaOf, domainOf, moreInfo, type Hass } from "../live/hass";
-import { HassLive, heatColour, initials, solarStep, toggleEntity, type Change, type ItemMark, type ItemMarks, type RoomText, type RoomTint } from "../live/live";
+import { HassLive, heatColour, initials, solarStep, toggleEntity, type Alert, type Change, type ItemMark, type ItemMarks, type RoomText, type RoomTint } from "../live/live";
 import { EnergyLive, type EnergyNow } from "../live/energy";
-import { hereText, slug } from "../live/presence";
+import { hereText } from "../live/presence";
+import { findCardRoom, findRoom } from "../live/find-room";
 import { mediaText } from "../live/media";
 import { applianceText, APPLIANCE_TYPES } from "../live/appliances";
 import { readingIcon, valueText } from "../live/readings";
@@ -17,6 +18,7 @@ import { lockActions, needsCode } from "../live/locks";
 import type { SceneHost } from "./room-scenes";
 import type { SearchBox } from "./search";
 import type { PhoneView } from "./phone";
+import type * as RoomCard from "./room-card";
 import { ICONS } from "../scene/markers";
 import { extensionFailures, extensionSources, loadExtensions, onSources, registerView, type Place, type SourceCheck, type ReplayOptions, type ReplaySession, type Tool, type ToolHandle, type ViewHandle } from "../ext/api";
 import { Viewer, type Hit, type Quality, type RealisticModule, type WallMode } from "../scene/viewer";
@@ -60,6 +62,10 @@ export interface ViewConfig {
   chips?: string[];
   /** The phone layout, a bar along the bottom (default: on phones held upright; false: never). */
   phone?: boolean;
+  /** Shows one room instead of the house: its name, its id or its Home Assistant area (`floor` tells two of a name apart). */
+  room?: string;
+  /** A room card with the room's sheet (scenes and controls) always under it. */
+  room_sheet?: boolean;
   /** Options of extensions (e.g. Wall Tablet's popup, idle_return) live in the same config. */
   [option: string]: unknown;
   /** Saves somewhere else than the integration (dev harness). */
@@ -260,12 +266,16 @@ export class VhView {
   private phoneQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 600px) and (orientation: portrait)") : null;
   /** A link to follow once the house shows (?room=, ?show=, ?device=). */
   private link = linkAsked();
+  /** A room card: the whole plan (`plan` is its room cut out of it), and where the room was found. */
+  private whole: Plan | null = null;
+  private roomAt = "";
 
-  constructor(shadow: ShadowRoot, private config: ViewConfig, private fixedPlan?: Plan) {
+  /** `one`: a room card's part (ui/room-card.ts); the view then shows only the room `config` names. */
+  constructor(shadow: ShadowRoot, private config: ViewConfig, private fixedPlan?: Plan, private one: typeof RoomCard | null = null) {
     const style = document.createElement("style");
-    style.textContent = VIEW_CSS + ENERGY_CSS + SKY_CSS + HINT_CSS + NEWS_CSS + A11Y_CSS;
+    style.textContent = VIEW_CSS + ENERGY_CSS + SKY_CSS + HINT_CSS + NEWS_CSS + A11Y_CSS + (one?.ROOM_CSS ?? "");
     this.root = document.createElement("div");
-    this.root.className = "vh-root";
+    this.root.className = `vh-root${one ? " vh-one" : ""}${one && config.room_sheet ? " sheeted" : ""}`;
     this.root.innerHTML = `
       <div class="vh-canvas" role="img" aria-label="${th("view.a11y.house")}"></div>
       <div class="vh-overlay"></div>
@@ -319,7 +329,7 @@ export class VhView {
       this.barWatch.observe(this.root);
     }
     this.alertEl.onclick = () => {
-      const first = this.live.alerts()[0];
+      const first = this.alerts()[0];
       if (first) this.dialog(first.id);
     };
     this.statusEl.addEventListener("click", (e) => {
@@ -332,7 +342,8 @@ export class VhView {
 
     const { tier, auto } = resolveTier(parseTierSetting(config.quality));
     this.tierAuto = auto;
-    this.viewer = new Viewer(canvas, overlay, { tier, theme: "night", realistic: realisticModule });
+    this.viewer = new Viewer(canvas, overlay, { tier, theme: "night", realistic: realisticModule, room: one });
+    one?.listen(canvas, overlay);
     this.viewer.onSlow = () => this.onSlow();
     // the Tablet level draws labels and buttons without frosted glass, whatever changes the level
     this.viewer.onTier = (t) => this.root.classList.toggle("solid", t === "low");
@@ -451,7 +462,7 @@ export class VhView {
       useRealistic: () => this.setGraphics("high"),
     });
     this.root.append(this.skyPanel.el);
-    this.addSearch();
+    if (!one) this.addSearch();
     this.phoneQuery?.addEventListener?.("change", this.phoneMode);
     this.phoneMode();
     // Home Assistant moves between pages without loading one (a notification's link opens here)
@@ -520,7 +531,7 @@ export class VhView {
     if (energyChanged) this.onEnergy();
     else this.checkParked();
     // the demos load no extensions: they could reach Home Assistant past the pretend states
-    if (!this.unregister && !this.config.demo) {
+    if (!this.unregister && !this.config.demo && !this.one) {
       const unview = registerView(this.handle());
       // a source registered later loads then; an extension that can't load shows in Check my setup
       const unsources = onSources(() => void this.refreshSources());
@@ -537,6 +548,8 @@ export class VhView {
     if (h.entities !== this.checksSeen[0] || h.areas !== this.checksSeen[1] || h.devices !== this.checksSeen[2]) {
       this.checksSeen = [h.entities, h.areas, h.devices];
       this.updateChecks();
+      // an area got the name a room card asks for, or lost it
+      if (this.whole && this.findOne(this.whole) !== this.roomAt) this.showPlan(this.whole);
     }
     callEach(this.hassListeners, h);
     if (this.config.bench && !this.benched && this.started) void this.bench();
@@ -1027,9 +1040,15 @@ export class VhView {
 
   // ------------------------------------------------------------------ status: alerts, lights, people
 
+  /** Leaks, smoke and warnings: the whole house's, or on a room card the room's own. */
+  private alerts(): Alert[] {
+    const all = this.live.alerts();
+    return this.one ? all.filter((a) => this.live.place(a.id)) : all;
+  }
+
   /** The alert banner, the lights-on chip and who is home (only redrawn when something shown changed). */
   private renderStatus(): void {
-    const alerts = this.live.alerts();
+    const alerts = this.alerts();
     // the rooms of windows open while rain is coming
     const rain = this.replayed ? [] : this.live.rainCheck()?.windows ?? [];
     if (rain.join(",") !== this.rainKey) {
@@ -1048,6 +1067,8 @@ export class VhView {
       this.root.querySelector(".vh-say")!.textContent = alertText;
       this.placeUnderBar();
     }
+    // the rest is about the house
+    if (this.one) return;
     const floor = this.viewer.mode === "floor" ? this.viewer.activeFloor : null;
     // a replay shows who was home then; the lights chip (a switch) and today's energy would be about now
     const past = !!this.replayed;
@@ -1392,10 +1413,10 @@ export class VhView {
   private async followRenames(): Promise<void> {
     const h = this._hass;
     if (this.editor) return this.editor.registryChanged();
-    const plan = this.plan;
+    const plan = this.whole ?? this.plan;
     if (!h || !plan?.floors.length || !canFollow(plan, h)) return;
     const registry = await entityRegistry(h);
-    if (!registry || this.plan !== plan || this.editor) return;
+    if (!registry || (this.whole ?? this.plan) !== plan || this.editor) return;
     const next = structuredClone(plan);
     const moved = followRenames(next, h, registry);
     if (!moved.length) return;
@@ -1478,9 +1499,25 @@ export class VhView {
     this.applyPlan(plan);
   }
 
+  /** Where a room card's room is in the whole plan, as text ("null": nowhere). */
+  private findOne(whole: Plan): string {
+    return JSON.stringify(findCardRoom(whole, this._hass, this.config.room, this.config.floor));
+  }
+
+  /** A room card's plan: its room cut out of the whole plan, or no storey when the room isn't found. */
+  private cutRoom(whole: Plan): Plan {
+    this.whole = whole;
+    this.roomAt = this.findOne(whole);
+    const at = JSON.parse(this.roomAt) as { floor: number; room: number } | null;
+    return at ? this.one!.roomPlan(whole, at) : { ...whole, floors: [] };
+  }
+
   applyPlan(plan: Plan): void {
+    if (this.one) plan = this.cutRoom(plan);
+    // a garden area on a room card has no rooms, yet is there
+    const isNew = (p: Plan) => (this.one ? !p.floors.length : isNewHome(p));
     // the first plan, or the first rooms of a new home: the view goes to the whole house
-    const first = !this.plan || (isNewHome(this.plan) && !isNewHome(plan));
+    const first = !this.plan || (isNew(this.plan) && !isNew(plan));
     this.plan = plan;
     this.energy.setSettings(plan.settings.energy);
     this.skyLive.settings = plan.settings.sky ?? {};
@@ -1489,18 +1526,25 @@ export class VhView {
     if (this._hass) {
       if (this.energy.update(this._hass)) this.renderStatus();
       this.live.update(this.shown ?? this._hass);
+      // which alerts are this room's
+      if (this.one) this.renderStatus();
       // the plan's rooms bring their sensors (the maps the button offers) and its robots
       this.renderMaps();
       if (!this.replayed) this.watchRobots(true);
     }
     if (!plan.floors.length) {
       if (this.editor) return this.showBlank(true);
-      this.showFirstRun();
+      if (this.whole && !isNewHome(this.whole)) {
+        // the picture of a room that has gone isn't left standing
+        this.viewer.setPlan(plan, true);
+        this.root.classList.add("vh-new");
+        this.showEmpty(t("view.oneRoom.gone.title"), t("view.oneRoom.gone.text", { room: String(this.config.room) }));
+      } else this.showFirstRun();
       this.renderChips();
       return;
     }
     // floors but no rooms yet (a picture to trace, an empty storey): still the first run
-    if (isNewHome(plan) && !this.editor) this.showFirstRun();
+    if (isNew(plan) && !this.editor) this.showFirstRun();
     else this.hideFirstRun();
     this.showBlank(!!this.editor && isNewHome(plan));
     this.hasPanels = plan.floors.some((f) => f.furniture.some((x) => x.type === "solar_panels")
@@ -1518,9 +1562,10 @@ export class VhView {
       this.started = true;
     }
     if (first) {
-      const f = this.startFloor(plan);
+      const f = this.one ? 0 : this.startFloor(plan);
       if (f >= 0) this.viewer.setMode("floor", f, false);
     }
+    if (this.one) this.showOne();
     // the weather may have been switched off or another entity picked
     this.updateSky();
     this.renderChips();
@@ -1529,6 +1574,18 @@ export class VhView {
     if (this.config.bench && !this.benched && this.started) void this.bench();
     if (!this.welcomed && this.started) this.welcome();
     this.followLink();
+  }
+
+  /** A room card's room: its name for screen readers, and its sheet when that is always there. */
+  private showOne(): void {
+    const name = spaces(this.plan!.floors[0])[0].name;
+    this.root.querySelector(".vh-canvas")!.setAttribute("aria-label", t("view.oneRoom.label", { room: name }));
+    if (!this.config.room_sheet) return;
+    this.sheetRoom = { floor: 0, room: 0 };
+    this.sheet.setAttribute("role", "region");
+    this.sheet.setAttribute("aria-label", name);
+    this.sheet.classList.add("open");
+    this.renderSheet();
   }
 
   private startFloor(plan: Plan): number {
@@ -1636,10 +1693,11 @@ export class VhView {
       const a = (h.states["sun.sun"] ?? this._hass?.states["sun.sun"])?.attributes;
       if (a && typeof a.azimuth === "number" && typeof a.elevation === "number") sky.sun = { azimuth: a.azimuth, elevation: a.elevation };
     }
-    const key = skyKey(sky);
+    const over = this.one ? this.one.stillSky(sky) : sky;
+    const key = skyKey(over);
     if (key === this.skyShown) return;
     this.skyShown = key;
-    this.viewer.setSky(sky);
+    this.viewer.setSky(over);
     this.skyPanel.render();
   }
 
@@ -1954,7 +2012,7 @@ export class VhView {
       demo: !!this.config.demo,
       savedJson: this.unsavedFrom ?? undefined,
       followed: this.followed,
-      save: async (plan, base) => {
+      save: async (plan, base, label) => {
         const refused = saveRefused(this.config, !!this.demo);
         if (refused) throw new Error(refused);
         const saved = (revision: number) => {
@@ -1964,7 +2022,7 @@ export class VhView {
           return revision;
         };
         if (this.config.save) return saved(await this.config.save(plan));
-        const res = await hass.callWS<{ revision: number }>({ type: "virtuhome/plan/save", plan, ...(base !== null ? { base_revision: base } : {}) });
+        const res = await hass.callWS<{ revision: number }>({ type: "virtuhome/plan/save", plan, ...(base !== null ? { base_revision: base } : {}), ...(label ? { label } : {}) });
         this.revision = res.revision;
         this.savedPlan = plan;
         return saved(res.revision);
@@ -2112,6 +2170,7 @@ export class VhView {
 
   showHouse(): void {
     this.closeSheet();
+    if (this.one) return this.viewer.frame(true);
     this.viewer.setMode("house");
     this.renderChips();
     this.renderStatus();
@@ -2125,8 +2184,13 @@ export class VhView {
   }
 
   private openRoom(floor: number, room: number): void {
-    this.viewer.selectRoom(floor, room);
-    this.renderChips();
+    if (this.one) {
+      // it is there already, close up; its sheet may be too
+      if (this.config.room_sheet) return focusOn(this.sheet);
+    } else {
+      this.viewer.selectRoom(floor, room);
+      this.renderChips();
+    }
     if (this.config.room_panel !== false) {
       if (this.skyPanel.open) this.skyPanel.close();
       this.sheetEnergy = false;
@@ -2189,6 +2253,8 @@ export class VhView {
   }
 
   private closeSheet(): void {
+    // a room card's sheet that is always there
+    if (this.one && this.config.room_sheet) return;
     const open = this.sheet.classList.contains("open");
     this.sheetRoom = null;
     this.sheetEnergy = false;
@@ -2553,7 +2619,7 @@ export class VhView {
 
   /** Follows the link in the address once the house shows (a room, a sheet or a device), and takes it out of the address. */
   private followLink(): void {
-    if (!this.link || this.away || !this.started || !this.plan?.floors.length || !this._hass || this.editor || this.demo || this.firstRun || this.replayed) return;
+    if (this.one || !this.link || this.away || !this.started || !this.plan?.floors.length || !this._hass || this.editor || this.demo || this.firstRun || this.replayed) return;
     const q = this.link;
     this.link = null;
     void this.loadPhone().then((phone) => phone && !this.editor && phone.follow(q));
@@ -2562,7 +2628,7 @@ export class VhView {
   private loadPhone(): Promise<PhoneView | null> {
     this.phoneLoad ??= this.loadPart(() => import("./phone"), "phone").then((m) => {
       if (!m || this.destroyed) return null;
-      m.useHelpers({ spaces, slug, mediaText, needsCode, armModes, wantsCode, numericCode, applianceText: (a) => applianceText(a), appliances: APPLIANCE_TYPES });
+      m.useHelpers({ spaces, findRoom, mediaText, needsCode, armModes, wantsCode, numericCode, applianceText: (a) => applianceText(a), appliances: APPLIANCE_TYPES });
       this.phone = new m.PhoneView({
         root: this.root,
         sheet: this.sheet,
@@ -2657,6 +2723,9 @@ export class VhView {
         actions.appendChild(b);
       }
       if (sc && scenes.length) sc.sceneButtons(this.sceneHost, scenes, actions as HTMLElement);
+      // a sheet that is always there: none without anything in it, and the line that says why when it can
+      this.sheet.classList.toggle("bare", !ids.length && !actions.childElementCount);
+      this.sheet.classList.toggle("unlinked", !room.area_id);
       const grid = this.sheet.querySelector(".vh-tiles")!;
       // the demo's devices are pretend: Home Assistant's tiles would open its own dialogs for them
       const helpers = this.config.demo ? undefined : (window as unknown as { loadCardHelpers?: () => Promise<never> }).loadCardHelpers;

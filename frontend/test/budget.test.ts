@@ -101,6 +101,12 @@ describe("bundle size", () => {
     expect(first.length).toBeLessThan(files.length);
   });
 
+  it("leaves out the parts of three.js nothing uses", () => {
+    // passing the THREE namespace on as a value keeps all of it: animation, audio, loaders, helpers
+    const whole = files.filter((f) => /AnimationMixer|ObjectLoader|decodeAudioData/.test(readFileSync(app + f, "utf8")));
+    expect(whole).toEqual([]);
+  });
+
   it("fetches the demo home only when someone opens it", () => {
     // the demo house and its pretend states are in a chunk of their own, not in what shows the house
     const demo = files.filter((f) => readFileSync(app + f, "utf8").includes("Demo house"));

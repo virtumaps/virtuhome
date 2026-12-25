@@ -39,7 +39,7 @@ export function alongHouse(floor: Floor, points: Vec2[], i: number, wall = 0.28)
 
 /** The edges of an area that are open: not along the house. */
 export function openEdges(floor: Floor, o: OutdoorArea, wall = 0.28): boolean[] {
-  return o.points.map((_, i) => !alongHouse(floor, o.points, i, wall));
+  return o.open ?? o.points.map((_, i) => !alongHouse(floor, o.points, i, wall));
 }
 
 /** The outline moved in by d (each edge parallel to its own, meeting its neighbours at the corners). */
@@ -196,6 +196,7 @@ export function resizeRect(points: Vec2[], side: 0 | 1, len: number): Vec2[] {
   const e = edgeOf(points, side);
   const dx = e.dir[0] * (len - e.len), dz = e.dir[1] * (len - e.len);
   const moved = side === 0 ? [1, 2] : [2, 3];
-  const r3 = (v: number) => Math.round(v * 1000) / 1000;
-  return points.map((p, i) => (moved.includes(i) ? [r3(p[0] + dx), r3(p[1] + dz)] : p));
+  // along the plan only the one coordinate moves; the other stays exactly as it was
+  const by = (v: number, d: number) => (Math.abs(d) < 1e-9 ? v : Math.round((v + d) * 1e4) / 1e4);
+  return points.map((p, i) => (moved.includes(i) ? [by(p[0], dx), by(p[1], dz)] : p));
 }

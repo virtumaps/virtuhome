@@ -79,6 +79,9 @@ FURNITURE = vol.Schema(
         vol.Optional("entity", default=None): _ENTITY,
         # switches and sockets: the entity of each gang, left to right
         vol.Optional("gangs"): vol.Any(None, vol.All([_ENTITY], vol.Length(max=4))),
+        # stairs that turn: the steps before a U-shaped stairs' landing, and how wide a flight is
+        vol.Optional("turn_at"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=0, max=200))),
+        vol.Optional("flight"): vol.Any(None, _LENGTH),
     },
     extra=vol.ALLOW_EXTRA,
 )
@@ -225,7 +228,14 @@ DECORATIONS = vol.Schema(
     },
     extra=vol.ALLOW_EXTRA,
 )
-SETTINGS = vol.Schema({vol.Optional("decorations"): vol.Any(None, DECORATIONS)}, extra=vol.ALLOW_EXTRA)
+SETTINGS = vol.Schema(
+    {
+        vol.Optional("decorations"): vol.Any(None, DECORATIONS),
+        # how lengths show in the editor; the plan is in metres either way. Unset: Home Assistant's own
+        vol.Optional("units"): vol.Any(None, vol.In(["metric", "imperial"])),
+    },
+    extra=vol.ALLOW_EXTRA,
+)
 
 PLAN = vol.Schema(
     {

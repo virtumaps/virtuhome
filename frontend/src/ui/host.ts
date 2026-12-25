@@ -67,8 +67,14 @@ export abstract class ViewHost {
     if (!view || this.host.isConnected) return;
     // an open editor may hold changes that aren't saved: they wait for the user
     if (view.editing) return this.releaseLater();
-    view.destroy();
+    this.letGo();
+  }
+
+  /** Lets the view (or the error box) go now; connect() makes a new one. */
+  protected letGo(): void {
+    this.view?.destroy();
     this.inner.replaceChildren();
     this.view = null;
+    this.failed = null;
   }
 }

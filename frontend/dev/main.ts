@@ -4,8 +4,11 @@
 //   ?plan=demo|<file>     the demo house, or a plan JSON from dev/plans/<file>.json
 //   ?plan=empty           no home yet (the first run), in a Home Assistant with the demo home's areas and devices
 //   ?plan=catalog[&cat=<category>]  every built-in item in a labelled grid
+//   ?plan=stairs          stairs that turn, each in a two-storey hall of its own
 //   ?theme=day|night  ?walls=smart|low|full  ?floor=<index>  ?quality=low|medium|high|ultra  ?stats  ?bench
 //   ?weather=rainy|snowy|pouring|fog|lightning-rainy|none  ?where=<area id> (where Alex is)  ?leak
+//   ?units=mi  a Home Assistant set to miles (feet and inches in the editor)
+//   ?cards=house,kitchen,…  a dashboard of cards, one room each (dev/cards.ts)
 import "../src/compat";
 import { createConnection, createLongLivedTokenAuth, subscribeEntities, type Connection } from "home-assistant-js-websocket";
 import { emptyPlan, normalizePlan, type Plan } from "../src/model/plan";
@@ -15,6 +18,8 @@ import { VhView } from "../src/ui/view";
 import type { WallMode, Quality } from "../src/scene/viewer";
 import { DEMO_PLAN } from "../src/demo/plan";
 import { catalogPlan } from "./catalog-plan";
+import { stairsPlan } from "./stairs-plan";
+import { showCards } from "./cards";
 import { demoEdits, demoHass } from "../src/demo/hass";
 import { importRoomPlan } from "../src/import/roomplan";
 import { autoPlace } from "../src/auto/placement";
@@ -40,6 +45,7 @@ async function loadPlan(): Promise<Plan> {
   if (name === "empty") return emptyPlan();
   // ?plan=catalog[&cat=plants]: every built-in item, labelled
   if (name === "catalog") return catalogPlan(q.get("cat"));
+  if (name === "stairs") return stairsPlan();
   const res = await fetch(`/dev/plans/${name}.json`);
   return normalizePlan(await res.json());
 }
@@ -88,6 +94,13 @@ if (q.has("ext")) {
 
 async function main(): Promise<void> {
   const plan = await loadPlan();
+  if (q.has("cards")) {
+    const set = showCards(q, plan);
+    set(demoHass(plan, set, { night: (q.get("theme") ?? "night") === "night", weather: q.get("weather") ?? undefined, where: q.get("where") ?? undefined, leak: q.has("leak") }));
+    window.dispatchEvent(new Event("virtuhome-ready"));
+    (window as unknown as { vh: boolean }).vh = true;
+    return;
+  }
   const host = document.getElementById("view")!;
   const view = new VhView(host.attachShadow({ mode: "open" }), {
     theme: (q.get("theme") as never) ?? undefined,
@@ -129,6 +142,7 @@ async function main(): Promise<void> {
     where: q.get("where") ?? undefined,
     leak: q.has("leak"),
   });
+  if (q.has("units") && hass.config) hass.config.unit_system = { length: q.get("units")! };
   set(hass);
   const floor = q.get("floor");
   if (floor !== null) view.showFloor(Number(floor));

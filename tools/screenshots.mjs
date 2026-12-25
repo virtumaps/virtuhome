@@ -80,7 +80,7 @@ const pair = (a, b) => writePng(sideBySide([readPng(a), readPng(b)]));
  */
 export const SHOTS = [
   { file: "house.jpg", ...WIDE, query: "theme=day&quality=high", time: DAY },
-  { file: "first-run.jpg", width: 900, height: 600, query: "plan=empty&theme=night&quality=medium", time: DAY },
+  { file: "first-run.jpg", width: 900, height: 690, query: "plan=empty&theme=night&quality=medium", time: DAY },
   { file: "day.jpg", ...WIDE, query: "theme=day&floor=0&quality=high", time: DAY },
   {
     file: "getting-started.jpg", width: 1280, height: 800, query: "plan=empty&theme=night&quality=medium", time: DAY,

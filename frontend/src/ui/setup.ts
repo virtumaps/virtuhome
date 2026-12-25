@@ -4,9 +4,9 @@ import type { Plan } from "../model/plan";
 import { t } from "../i18n";
 
 /** How a new home is got in (the first-run choices). */
-export type StartKind = "scan" | "trace" | "starter" | "draw";
+export type StartKind = "scan" | "trace" | "starter" | "draw" | "file";
 
-export const START_CHOICES: StartKind[] = ["trace", "starter", "scan", "draw"];
+export const START_CHOICES: StartKind[] = ["trace", "starter", "scan", "draw", "file"];
 
 export type SetupId = "home" | "areas" | "devices" | "north" | "card" | "tablet";
 

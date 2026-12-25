@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { stairsPlan } from "../dev/stairs-plan";
 import { buildPlan } from "../src/import/draft";
 import { importSh3d } from "../src/import/sh3d";
 import { importSimple } from "../src/import/simple";
@@ -180,6 +181,14 @@ describe("no flickering surfaces in a built floor", () => {
 
   it("in a split-level house: stepped rooms, a half storey and the storey over it", () => {
     const plan = normalizePlan(JSON.parse(readFileSync(new URL("./fixtures/plans/levels.json", import.meta.url), "utf8")));
+    plan.floors.forEach((f, fi) => {
+      expect(flicker(plan, null, fi), f.id).toEqual([]);
+      expect(flicker(plan, f.elevation + 1.15, fi), f.id).toEqual([]);
+    });
+  });
+
+  it("with stairs that turn, their balustrades and the stairwells over them", () => {
+    const plan = stairsPlan();
     plan.floors.forEach((f, fi) => {
       expect(flicker(plan, null, fi), f.id).toEqual([]);
       expect(flicker(plan, f.elevation + 1.15, fi), f.id).toEqual([]);

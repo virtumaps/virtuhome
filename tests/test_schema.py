@@ -99,3 +99,28 @@ def test_bad_decorations_are_refused():
     for deco in ({"christmas": "always"}, {"halloween": True}, {"entity": 5}, {"twinkle": "yes"}, "on"):
         with pytest.raises(vol.Invalid):
             schema.PLAN({"version": 1, "floors": [FLOOR], "settings": {"decorations": deco}})
+
+
+def test_units_are_kept():
+    for units in ("metric", "imperial", None):
+        out = schema.PLAN({"version": 1, "floors": [FLOOR], "settings": {"units": units}})
+        assert out["settings"] == {"units": units}
+    # a plan from before there was a choice stays without one
+    assert schema.PLAN({"version": 1, "floors": [FLOOR], "settings": {"north": 12}})["settings"] == {"north": 12}
+
+
+def test_bad_units_are_refused():
+    for units in ("feet", True, 1):
+        with pytest.raises(vol.Invalid):
+            schema.PLAN({"version": 1, "floors": [FLOOR], "settings": {"units": units}})
+
+
+def test_stairs_that_turn_keep_where_and_how_wide():
+    stairs = {"id": "s", "type": "stairs_u", "x": 1, "z": 1, "rotation": 0, "w": 1.8, "d": 2.5, "h": 2.6}
+    plan = lambda **more: {"version": 1, "floors": [{**FLOOR, "furniture": [{**stairs, **more}]}]}
+    out = schema.PLAN(plan(turn_at=7, flight=0.85, mirror=True))["floors"][0]["furniture"][0]
+    assert (out["turn_at"], out["flight"], out["mirror"]) == (7, 0.85, True)
+    schema.PLAN(plan(turn_at=None, flight=None))
+    for bad in ({"turn_at": -1}, {"turn_at": "half"}, {"flight": -2}):
+        with pytest.raises(vol.Invalid):
+            schema.PLAN(plan(**bad))

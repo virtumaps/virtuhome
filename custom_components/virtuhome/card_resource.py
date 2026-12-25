@@ -27,6 +27,9 @@ OLD_WWW_FILE = "card-loader.js"
 OLD_WWW_URL = f"/local/{OLD_WWW_DIR}/{OLD_WWW_FILE}"
 # set once the card's resource was put right in this Home Assistant run (after it has started)
 DATA_REGISTERED = "virtuhome_card_registered"
+CARD_TYPE = "custom:virtuhome-card"
+# room cards told to Check my setup at most
+MAX_ROOM_CARDS = 200
 
 
 def _resources(hass: HomeAssistant) -> Any | None:
@@ -104,6 +107,38 @@ async def async_state(hass: HomeAssistant, version: str) -> dict[str, Any]:
         "current": len(urls) == 1 and urls[0].endswith(f"?v={version}"),
         "pending": pending,
     }
+
+
+def _room_cards(config: Any) -> list[dict[str, Any]]:
+    """The VirtuHome cards showing one room anywhere in a dashboard (in stacks, sections, conditions)."""
+    found: list[dict[str, Any]] = []
+    left = [config]
+    while left:
+        part = left.pop()
+        if isinstance(part, dict):
+            if part.get("type") == CARD_TYPE and part.get("room") not in (None, ""):
+                floor = part.get("floor")
+                found.append({"room": str(part["room"]), "floor": floor if isinstance(floor, (int, str)) else None})
+            else:
+                left.extend(part.values())
+        elif isinstance(part, list):
+            left.extend(part)
+    return found
+
+
+async def async_room_cards(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """The room each room card on the dashboards asks for, for Check my setup (dashboard: None for the first one)."""
+    data = hass.data.get("lovelace")
+    dashboards = data.get("dashboards") if isinstance(data, dict) else getattr(data, "dashboards", None)
+    out: list[dict[str, Any]] = []
+    for dashboard in list((dashboards or {}).values()):
+        try:
+            config = await dashboard.async_load(False)
+        except Exception:  # noqa: BLE001 - one never edited has no config, a YAML one may not parse: not ours to report
+            continue
+        title = (getattr(dashboard, "config", None) or {}).get("title")
+        out += [{**card, "dashboard": title} for card in _room_cards(config)]
+    return out[:MAX_ROOM_CARDS]
 
 
 async def async_unregister(hass: HomeAssistant) -> None:

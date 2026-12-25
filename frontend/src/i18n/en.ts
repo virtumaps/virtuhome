@@ -111,6 +111,9 @@ export const EN = {
   "view.noHome.title": "No home yet",
   "view.noHome.admin": "Open VirtuHome in the sidebar and tap Edit to get your home in.",
   "view.noHome.user": "An admin of this Home Assistant can set VirtuHome up, from VirtuHome in the sidebar.",
+  "view.oneRoom.label": "{room} in 3D. Its name opens its devices.",
+  "view.oneRoom.gone.title": "Room not found",
+  "view.oneRoom.gone.text": "Your home has no room called “{room}”. Edit this card and pick another.",
   "view.demoCantSave": "The demo can't save",
 
   // ---------------------------------------------------------------- the demo home (Look at the demo home)
@@ -569,6 +572,10 @@ export const EN = {
   "furniture.water_heater": "Water heater",
   "furniture.smart_speaker": "Smart speaker",
   "furniture.stairs": "Stairs",
+  "furniture.stairs_l": "L-shaped stairs",
+  "furniture.stairs_u": "U-shaped stairs",
+  "furniture.stairs_winder": "Winder stairs",
+  "furniture.stairs_spiral": "Spiral stairs",
   "furniture.column": "Column",
 
   // ---------------------------------------------------------------- smart locks
@@ -701,6 +708,9 @@ export const EN = {
   "sky.condition.exceptional": "unusual weather",
 
   // ---------------------------------------------------------------- the card's options in the dashboard editor
+  "card.oneRoom": "Show one room",
+  "card.room": "Room (empty = whole house)",
+  "card.room_sheet": "Its scenes and controls under it",
   "card.floor": "Open on floor (name, id or number; empty = whole house)",
   "card.theme": "Look",
   "card.theme.auto": "Auto (day/night by the sun)",
@@ -738,6 +748,8 @@ export const EN = {
   "start.quickest": "Quickest",
   "start.draw.title": "Draw it myself",
   "start.draw.text": "Drag out the rooms in the 2D plan and type their sizes.",
+  "start.file.title": "I already have a home file",
+  "start.file.text": "A .virtuhome file from another Home Assistant, or a copy you kept.",
   // in the first-run choices and in Edit → Home
   "start.demo.title": "Look at the demo home",
   "start.demo.text": "A finished home with pretend devices, to see what VirtuHome can do.",
@@ -786,6 +798,10 @@ export const EN = {
   "checks.card.noResource": "The card isn't in your dashboards' resources, so VirtuHome cards can't show.",
   "checks.card.oldResource": "Your dashboards load an older version of the card.",
   "checks.card.yaml": "Your dashboards' resources are kept in YAML: add /virtuhome_static/virtuhome-loader.js there as a module resource.",
+  "checks.card.lostRooms": {
+    one: "A dashboard card asks for a room your home hasn't got: {names}. Edit the card and pick another.",
+    other: "{n} dashboard cards ask for rooms your home hasn't got: {names}. Edit them and pick others.",
+  },
   "checks.card.ok": "VirtuHome {version}, and the card is in your dashboards' resources.",
   "checks.card.starting": "Checking… Home Assistant is still starting.",
   "checks.graphics.title": "Graphics on this device",

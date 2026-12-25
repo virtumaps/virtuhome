@@ -30,6 +30,7 @@ export const EDITOR_CSS = /* css */ `
   border-radius: 8px; padding: 6px 8px;
 }
 .ed-in.num { flex: 0 0 64px; }
+.ed-in.num.ft { flex-basis: 80px; }
 .ed-in option { color: #111; }
 .ed-grow { flex: 1; display: flex; min-width: 0; }
 .ed-btn {
@@ -37,7 +38,7 @@ export const EDITOR_CSS = /* css */ `
 }
 a.ed-btn { display: inline-block; text-decoration: none; }
 .ed-btn.ghost { background: var(--vh-chip); color: var(--vh-text); font-weight: 500; }
-.ed-btn.danger { background: #d9534f; }
+.ed-btn.danger { background: #c9302c; color: #fff; }
 .ed-btn.small { padding: 5px 9px; font-size: 12px; }
 .ed-ib { width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--vh-chip); color: var(--vh-text); cursor: pointer; padding: 0; }
 .ed-ib.small { width: 28px; height: 28px; }
@@ -149,9 +150,14 @@ button.ed-tick { border: 0; background: none; cursor: pointer; border-radius: 50
 .ed-list { margin-top: 4px; }
 .ed-confirm {
   position: absolute; left: 12px; right: 12px; bottom: 54px; padding: 12px 14px; border-radius: 14px; z-index: 6;
-  background: var(--vh-glass); box-shadow: 0 6px 24px rgba(0,0,0,0.35); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 6px 24px rgba(0,0,0,0.35);
 }
 .ed-confirm p { margin: 0 0 8px; }
+/* the glass four times over: nothing under a question or the wait shows through its words */
+.ed-confirm, .ed-busy > div { --g: linear-gradient(var(--vh-glass), var(--vh-glass)); background: var(--g), var(--g), var(--g), var(--vh-glass); }
+.ed-busy { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(8, 12, 20, 0.45); }
+.ed-busy > div { padding: 16px 20px; border-radius: 16px; text-align: center; color: var(--vh-text); box-shadow: 0 6px 24px rgba(0,0,0,0.35); font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+.ed-busy p { margin: 0 0 10px; }
 @media (max-width: 600px) {
   .ed { top: auto; height: 62%; width: 100%; border-radius: 18px 18px 0 0; }
 }

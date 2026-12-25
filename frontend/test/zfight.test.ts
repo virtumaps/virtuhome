@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, normalizePlan, type Floor } from "../src/model/plan";
+import { DEFAULT_SETTINGS, normalizePlan, type Floor, type Furniture } from "../src/model/plan";
 import { layoutWalls } from "../src/model/walls";
 import { cameraPieces, cameraRig } from "../src/scene/cameras";
 import { separateFaces } from "../src/scene/build";
-import { BALUSTRADES, FURNITURE, type BalustradeStyle, type Part } from "../src/scene/furniture-lib";
+import { FURNITURE, type Part } from "../src/scene/furniture-lib";
+import { BALUSTRADES, STAIR_SHAPES, type BalustradeStyle } from "../src/scene/stairs";
 import { FENCE_ORDER, fencePieces } from "../src/scene/fences";
 import { GARDEN_OPTIONS, PLANTER_MATERIALS, PLANTING_NAMES } from "../src/scene/garden";
 import { fanBlades, FAN_TYPES, GANG_TYPES, gangWidth, MAX_GANGS } from "../src/scene/devices";
@@ -16,13 +17,19 @@ import { fanBlades, FAN_TYPES, GANG_TYPES, gangWidth, MAX_GANGS } from "../src/s
 function fights(parts: Part[]): string[] {
   type Face = { part: number; axis: number; sign: number; at: number; u: [number, number]; v: [number, number] };
   const faces: Face[] = [];
-  parts.forEach((p, i) => {
+  parts.forEach((part, i) => {
+    // turned a quarter (a flight of stairs after the turn) it is as wide as it was deep; a spiral's rail, turned
+    // by any angle, is left out
+    const quarters = (part.yaw ?? 0) / 90;
+    if (Math.abs(quarters - Math.round(quarters)) > 1e-6) return;
+    const p = Math.round(quarters) % 2 ? { ...part, w: part.d, d: part.w } : part;
     const x: [number, number] = [p.x - p.w / 2, p.x + p.w / 2];
     const y: [number, number] = [p.y, p.y + p.h];
     const z: [number, number] = [p.z - p.d / 2, p.z + p.d / 2];
     const box = p.shape === "box";
-    const upright = p.shape === "cyl" && !p.axis;
-    if (box || upright) {
+    const upright = (p.shape === "cyl" && !p.axis) || p.shape === "plate";
+    // (a sheared box's top and bottom follow its slope)
+    if ((box && !p.shear) || upright) {
       // a leaning cylinder's top sits off its bottom
       const [lx, lz] = p.lean ?? [0, 0];
       if (!upright || (p.taper ?? 1) > 0.001) faces.push({ part: i, axis: 1, sign: 1, at: y[1], u: [x[0] + lx, x[1] + lx], v: [z[0] + lz, z[1] + lz] });
@@ -140,6 +147,26 @@ describe("flicker-free furniture", () => {
       const item = { id: "s", type: "stairs", x: 0, z: 0, rotation: 0, w: 0.9, d: 3, h: 2.6, balustrade, balustrade_side: "both" as const };
       for (const f of fights(separateFaces(FURNITURE.stairs.build(0.9, 3, 2.6, item)))) bad.push(`${balustrade}: ${f}`);
     }
+    expect(bad).toEqual([]);
+  });
+
+  it("leaves no shared faces in stairs that turn, whichever way, wherever and with any balustrade", () => {
+    const bad: string[] = [];
+    let built = 0;
+    for (const [type, def] of Object.entries(FURNITURE)) {
+      if (!(type in STAIR_SHAPES) || type === "stairs") continue;
+      const [w, d, h] = def.size;
+      const shapes: Partial<Furniture>[] = [{}, { mirror: true }, { flight: 0.7 }, { h: 3 }];
+      if (type === "stairs_u") shapes.push({ turn_at: 3 }, { turn_at: 10, flight: 0.75 }, { turn_at: 0 });
+      if (type === "stairs_l") shapes.push({ w: 1.2, d: 3.2 }, { w: 3.4, d: 1.1 });
+      if (type === "stairs_winder") shapes.push({ w: 0.85, d: 3.3 }, { w: 3.1, d: 0.85 }, { w: 2, d: 2 });
+      for (const shape of shapes) for (const balustrade of Object.keys(BALUSTRADES) as BalustradeStyle[]) for (const balustrade_side of ["left", "right", "both"] as const) {
+        const item = { id: "s", type, x: 0, z: 0, rotation: 0, w, d, h, balustrade, balustrade_side, ...shape };
+        for (const f of fights(separateFaces(def.build(item.w, item.d, item.h, item)))) bad.push(`${type} ${JSON.stringify(shape)} ${balustrade} ${balustrade_side}: ${f}`);
+        built++;
+      }
+    }
+    expect(built).toBeGreaterThan(300);
     expect(bad).toEqual([]);
   });
 

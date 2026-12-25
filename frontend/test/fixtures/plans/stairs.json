@@ -1,0 +1,545 @@
+{
+ "version": 1,
+ "name": "Stairs",
+ "settings": {
+  "wall_exterior": 0.2,
+  "wall_interior": 0.1,
+  "north": 0,
+  "theme": "day",
+  "exterior_finish": "render"
+ },
+ "floors": [
+  {
+   "id": "g",
+   "name": "Ground floor",
+   "elevation": 0,
+   "height": 2.6,
+   "rooms": [
+    {
+     "id": "g_0",
+     "name": "Quarter landing",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       3.8,
+       0
+      ],
+      [
+       3.8,
+       4.2
+      ],
+      [
+       0,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "g_1",
+     "name": "Quarter landing, left",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       3.8,
+       0
+      ],
+      [
+       7.6,
+       0
+      ],
+      [
+       7.6,
+       4.2
+      ],
+      [
+       3.8,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "g_2",
+     "name": "Half landing",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       7.6,
+       0
+      ],
+      [
+       11.399999999999999,
+       0
+      ],
+      [
+       11.399999999999999,
+       4.2
+      ],
+      [
+       7.6,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "g_3",
+     "name": "Half landing, uneven",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       11.399999999999999,
+       0
+      ],
+      [
+       15.2,
+       0
+      ],
+      [
+       15.2,
+       4.2
+      ],
+      [
+       11.399999999999999,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "g_4",
+     "name": "Winders at the foot",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       15.2,
+       0
+      ],
+      [
+       19,
+       0
+      ],
+      [
+       19,
+       4.2
+      ],
+      [
+       15.2,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "g_5",
+     "name": "Winders half way",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       19,
+       0
+      ],
+      [
+       22.799999999999997,
+       0
+      ],
+      [
+       22.799999999999997,
+       4.2
+      ],
+      [
+       19,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "g_6",
+     "name": "Winders at the top",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       22.799999999999997,
+       0
+      ],
+      [
+       26.599999999999998,
+       0
+      ],
+      [
+       26.599999999999998,
+       4.2
+      ],
+      [
+       22.799999999999997,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "g_7",
+     "name": "Spiral",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       26.599999999999998,
+       0
+      ],
+      [
+       30.4,
+       0
+      ],
+      [
+       30.4,
+       4.2
+      ],
+      [
+       26.599999999999998,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    }
+   ],
+   "openings": [],
+   "furniture": [
+    {
+     "id": "s_0",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 1.225,
+     "z": 1.3250000000000002,
+     "type": "stairs_l",
+     "w": 2.25,
+     "d": 2.45,
+     "balustrade": "spindles",
+     "balustrade_material": "oak"
+    },
+    {
+     "id": "s_1",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 6.2,
+     "z": 1.1,
+     "type": "stairs_l",
+     "w": 2.6,
+     "d": 2,
+     "mirror": true,
+     "balustrade": "glass",
+     "balustrade_side": "both"
+    },
+    {
+     "id": "s_2",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 8.6,
+     "z": 1.35,
+     "type": "stairs_u",
+     "w": 1.8,
+     "d": 2.5,
+     "balustrade": "spindles",
+     "balustrade_side": "both"
+    },
+    {
+     "id": "s_3",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 13.95,
+     "z": 1.4500000000000002,
+     "type": "stairs_u",
+     "w": 2.3,
+     "d": 2.7,
+     "flight": 0.9,
+     "turn_at": 8,
+     "mirror": true,
+     "balustrade": "bars"
+    },
+    {
+     "id": "s_4",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 16.849999999999998,
+     "z": 0.65,
+     "type": "stairs_winder",
+     "w": 3.1,
+     "d": 1.1,
+     "balustrade": "spindles",
+     "balustrade_side": "both"
+    },
+    {
+     "id": "s_5",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 21.699999999999996,
+     "z": 1.2000000000000002,
+     "type": "stairs_winder",
+     "w": 2,
+     "d": 2.2,
+     "mirror": true,
+     "balustrade": "panel"
+    },
+    {
+     "id": "s_6",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 23.325,
+     "z": 1.75,
+     "type": "stairs_winder",
+     "w": 0.85,
+     "d": 3.3,
+     "balustrade": "spindles",
+     "balustrade_side": "both"
+    },
+    {
+     "id": "s_7",
+     "rotation": 0,
+     "h": 2.6,
+     "x": 27.5,
+     "z": 0.9,
+     "type": "stairs_spiral",
+     "w": 1.6,
+     "d": 1.6
+    }
+   ],
+   "devices": [],
+   "walls": [],
+   "ha_floor": null,
+   "outdoor": [],
+   "fences": [],
+   "background": null,
+   "roofs": []
+  },
+  {
+   "id": "f",
+   "name": "First floor",
+   "elevation": 2.6,
+   "height": 2.6,
+   "rooms": [
+    {
+     "id": "f_0",
+     "name": "Over Quarter landing",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       3.8,
+       0
+      ],
+      [
+       3.8,
+       4.2
+      ],
+      [
+       0,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_1",
+     "name": "Over Quarter landing, left",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       3.8,
+       0
+      ],
+      [
+       7.6,
+       0
+      ],
+      [
+       7.6,
+       4.2
+      ],
+      [
+       3.8,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_2",
+     "name": "Over Half landing",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       7.6,
+       0
+      ],
+      [
+       11.399999999999999,
+       0
+      ],
+      [
+       11.399999999999999,
+       4.2
+      ],
+      [
+       7.6,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_3",
+     "name": "Over Half landing, uneven",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       11.399999999999999,
+       0
+      ],
+      [
+       15.2,
+       0
+      ],
+      [
+       15.2,
+       4.2
+      ],
+      [
+       11.399999999999999,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_4",
+     "name": "Over Winders at the foot",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       15.2,
+       0
+      ],
+      [
+       19,
+       0
+      ],
+      [
+       19,
+       4.2
+      ],
+      [
+       15.2,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_5",
+     "name": "Over Winders half way",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       19,
+       0
+      ],
+      [
+       22.799999999999997,
+       0
+      ],
+      [
+       22.799999999999997,
+       4.2
+      ],
+      [
+       19,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_6",
+     "name": "Over Winders at the top",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       22.799999999999997,
+       0
+      ],
+      [
+       26.599999999999998,
+       0
+      ],
+      [
+       26.599999999999998,
+       4.2
+      ],
+      [
+       22.799999999999997,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    },
+    {
+     "id": "f_7",
+     "name": "Over Spiral",
+     "area_id": null,
+     "floor": "oak",
+     "points": [
+      [
+       26.599999999999998,
+       0
+      ],
+      [
+       30.4,
+       0
+      ],
+      [
+       30.4,
+       4.2
+      ],
+      [
+       26.599999999999998,
+       4.2
+      ]
+     ],
+     "wall_finish": "paint"
+    }
+   ],
+   "openings": [],
+   "furniture": [],
+   "devices": [],
+   "walls": [],
+   "ha_floor": null,
+   "outdoor": [],
+   "fences": [],
+   "background": null,
+   "roofs": []
+  }
+ ]
+}

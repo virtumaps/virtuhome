@@ -5,6 +5,7 @@
 // isn't split into more pieces to share with it.
 import { mdiAlert, mdiDoorOpen, mdiDotsHorizontal, mdiFloorPlan, mdiHomeOutline, mdiLightbulbOutline, mdiMagnify, mdiPlay, mdiWashingMachine } from "@mdi/js";
 import type { Hass, HassEntity } from "../live/hass";
+import type { Where } from "../live/find-room";
 import type { HassLive } from "../live/live";
 import type { ApplianceNow } from "../live/appliances";
 import type { ArmMode } from "../live/alarm";
@@ -25,7 +26,7 @@ const mdiShieldHomeOutline = "M21,11C21,16.55 17.16,21.74 12,23C6.84,21.74 3,16.
 /** The view's own helpers, handed over (see the top of this file). */
 export interface PhoneHelpers {
   spaces(floor: Plan["floors"][number]): Space[];
-  slug(text: string): string;
+  findRoom(plan: Plan, hass: Hass | null, value: string): Where;
   mediaText(s: HassEntity | undefined, tv: boolean): string | null;
   needsCode(s: HassEntity | undefined): boolean;
   armModes(s: HassEntity | undefined): ArmMode[];
@@ -45,9 +46,6 @@ export function useHelpers(helpers: PhoneHelpers): void {
 const domainOf = (id: string): string => id.slice(0, id.indexOf("."));
 
 export type PhoneSheet = "now" | "leaving" | "rooms" | "more";
-
-/** Where something is: a room (-1: only its floor is known), or nowhere in the plan (null). */
-export type Where = { floor: number; room: number } | null;
 
 /** What a line of Leaving? can put right, asked first. */
 export interface Fix {
@@ -192,7 +190,7 @@ export function nowLines(n: HomeNow): Line[] {
   const out = lookLines(n, false);
   for (const r of lightsByRoom(n)) out.push(lightsLine(n, r, false));
   for (const p of n.people) {
-    const room = p.room ? findRoom(n.plan, n.hass, p.room) : null;
+    const room = p.room ? fn.findRoom(n.plan, n.hass, p.room) : null;
     out.push({ key: `person:${p.id}`, icon: mdiAccountOutline, text: p.name, state: p.room ?? p.where, at: room, entity: p.id });
   }
   for (const id of n.watched) {
@@ -243,28 +241,6 @@ export function leavingLines(n: HomeNow): Line[] {
     });
   }
   return out;
-}
-
-/**
- * The room (or floor) a link names: a room's id, its area's id or name, or the room's or floor's
- * name, in any case and with spaces or underscores. Null: none of them.
- */
-export function findRoom(plan: Plan, hass: Hass | null, value: string): Where {
-  const want = fn.slug(value);
-  if (!want) return null;
-  const areaName = (id: string | null) => (id ? hass?.areas?.[id]?.name ?? "" : "");
-  const tests: ((s: Space) => boolean)[] = [
-    (s) => s.id === value || s.area_id === value,
-    (s) => fn.slug(s.name) === want || fn.slug(areaName(s.area_id)) === want || fn.slug(s.area_id ?? "") === want,
-  ];
-  for (const test of tests) {
-    for (let fi = 0; fi < plan.floors.length; fi++) {
-      const ri = fn.spaces(plan.floors[fi]).findIndex(test);
-      if (ri >= 0) return { floor: fi, room: ri };
-    }
-  }
-  const fi = plan.floors.findIndex((f) => f.id === value || fn.slug(f.name) === want);
-  return fi >= 0 ? { floor: fi, room: -1 } : null;
 }
 
 /** Alarm states with their name in the table (others show as Home Assistant gives them). */
@@ -352,7 +328,7 @@ const DOCK: [PhoneSheet | "search", string, "phone.now" | "phone.rooms" | "view.
 ];
 
 export const PHONE_CSS = /* css */ `
-.vh-dock { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); display: none;
+.vh-dock { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: 8px; display: none;
   grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 24px; background: var(--vh-glass);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 4px 20px rgba(0,0,0,0.25); }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-dock { display: grid; }
@@ -363,8 +339,9 @@ export const PHONE_CSS = /* css */ `
 .vh-dock i { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
   border-radius: 9px; background: #d13438; color: #fff; font: 600 11px/18px system-ui, sans-serif; font-style: normal; }
 /* while the bar shows (not in the editor or a replay), what sat on the right is in More, and what sat at
-   the bottom sits above the bar. Extensions' panels at the bottom use the two variables (see ext/api.ts). */
-.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) { --vh-clear-bottom: calc(max(8px, env(safe-area-inset-bottom)) + 68px); --vh-clear-right: 10px; }
+   the bottom sits above the bar. Extensions' panels at the bottom use the two variables (see ext/api.ts).
+   The bar keeps to the view: the panel, a card and the demo keep the view clear of a phone's home bar. */
+.vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) { --vh-clear-bottom: 76px; --vh-clear-right: 10px; }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-tools { display: none; }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-sheet { right: 10px; bottom: var(--vh-clear-bottom); max-height: calc(100% - var(--vh-clear-bottom) - 70px); }
 .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-toast, .vh-root.phone:not(.editing):not(.replaying):not(.vh-new):not(.vh-failed) .vh-updated { bottom: calc(var(--vh-clear-bottom) + 8px); }
@@ -668,7 +645,7 @@ export class PhoneView {
       done = true;
     }
     const room = q.get("room");
-    const at = !done && room ? findRoom(n.plan, n.hass, room) : null;
+    const at = !done && room ? fn.findRoom(n.plan, n.hass, room) : null;
     if (at) {
       if (at.room >= 0) this.openRoom(at.floor, at.room);
       else this.host.showFloor(at.floor);

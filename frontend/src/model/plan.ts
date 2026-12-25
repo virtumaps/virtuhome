@@ -9,11 +9,13 @@ export type Vec2 = [number, number];
 
 import type { ExteriorFinish, FloorFinish, JoineryFinish, RoofCovering, Upholstery, WallFinish } from "../scene/finishes";
 import type { DoorStyle, GarageStyle, WindowStyle } from "../scene/joinery";
-import { CEILING_LAMPS, FURNITURE, type BalustradeMaterial, type BalustradeStyle } from "../scene/furniture-lib";
+import { CEILING_LAMPS, FURNITURE } from "../scene/furniture-lib";
+import type { BalustradeMaterial, BalustradeStyle } from "../scene/stairs";
 import type { SkySettings } from "../live/sky";
 import type { DeckBoard, PavingMaterial, PavingPattern, RaisedWall } from "../scene/paving";
 import type { Canopy, GardenRoofing, PlanterMaterial, Planting, ShedDoor } from "../scene/garden";
 import type { WasteKind } from "../scene/bins";
+import type { WallSegment } from "./walls";
 
 export type FloorMaterial = FloorFinish;
 export type { DoorStyle, ExteriorFinish, FloorFinish, GarageStyle, JoineryFinish, RoofCovering, Upholstery, WallFinish, WindowStyle };
@@ -127,6 +129,12 @@ export interface Furniture {
   balustrade?: BalustradeStyle | null;
   balustrade_material?: BalustradeMaterial | null;
   balustrade_side?: "left" | "right" | "both" | null;
+  /**
+   * Stairs that turn (scene/stairs.ts; they turn right, left when mirrored). U-shaped: how many steps
+   * come before the landing (unset: half). L-shaped, U-shaped and winder: how wide a flight is (m).
+   */
+  turn_at?: number | null;
+  flight?: number | null;
   /** Garden buildings (scene/garden.ts): a pergola's top; a shed's or gazebo's roof covering. */
   canopy?: Canopy | null;
   roofing?: GardenRoofing | null;
@@ -243,6 +251,8 @@ export interface OutdoorArea {
   steps?: AreaSteps[];
   /** A balustrade along its open edges, in a fence style; null = none. */
   railing?: FenceStyle | null;
+  /** A room card's: which edges are open, as they are beside the house (scene/room-plan.ts); never saved. */
+  open?: boolean[];
   /** What the label shows under the area's name, in order (null: nothing but a car that is here). */
   label?: LabelPart[] | null;
   /** Scenes and scripts picked for its sheet, and those of its area left out (as a room's). */
@@ -294,6 +304,8 @@ export interface Floor {
   background?: FloorBackground | null;
   /** Roofs over this storey's walls (scene/roofs.ts builds them). */
   roofs?: Roof[];
+  /** A room card's storey: its one room's walls as they are in the house (scene/room-plan.ts); never saved. */
+  cut?: WallSegment[];
 }
 
 /**
@@ -451,7 +463,12 @@ export interface Fence {
   gates?: FenceGate[];
 }
 
+/** How lengths and areas show in the editor: metres, or feet and inches. The plan itself is always in metres. */
+export type Units = "metric" | "imperial";
+
 export interface PlanSettings {
+  /** Unset: Home Assistant's own (editor/units.ts). */
+  units?: Units;
   /** Wall thickness of outside walls and inside walls (m). */
   wall_exterior: number;
   wall_interior: number;
@@ -605,6 +622,7 @@ export function normalizePlan(raw: unknown, repairs?: Repair[]): Plan {
   const settings = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
   if (settings.setup) settings.setup = normalizeSetup(settings.setup);
   if (settings.decorations) settings.decorations = normalizeDecorations(settings.decorations);
+  if (settings.units !== "metric" && settings.units !== "imperial") delete settings.units;
   const floors = (p.floors ?? []).map((f) => ({
     ...f,
     ha_floor: f.ha_floor ?? null,
@@ -620,7 +638,9 @@ export function normalizePlan(raw: unknown, repairs?: Repair[]): Plan {
   }));
   floors.sort((a, b) => a.elevation - b.elevation);
   const links = normalizeLinks(p.links);
-  return { version: 1, name: p.name, settings, floors, ...(links ? { links } : {}) };
+  // what a newer version keeps beside them stays, like the fields it adds to a room or the settings
+  const { links: _old, ...rest } = p;
+  return { ...rest, version: 1, name: p.name, settings, floors, ...(links ? { links } : {}) };
 }
 
 /** What normalizePlan and its helpers below put right or leave out (keep the two in step). */
@@ -779,21 +799,23 @@ export function spaces(floor: Floor): Space[] {
 /**
  * Puts a new corner on edge k of a room or garden area, at distance t from the edge's start.
  * A room's doors and windows past it move to the edge's second half. Returns the new corner's index.
+ * `round`: how the corner's place is kept (to the centimetre).
  */
-export function splitEdge(floor: Floor, id: string, outdoor: boolean, k: number, t: number): number {
+export function splitEdge(floor: Floor, id: string, outdoor: boolean, k: number, t: number, round = (v: number) => Math.round(v * 100) / 100): number {
   const s = outdoor ? floor.outdoor?.find((o) => o.id === id) : floor.rooms.find((r) => r.id === id);
   if (!s) return -1;
   const a = s.points[k], b = s.points[(k + 1) % s.points.length];
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  const r2 = (v: number) => Math.round(v * 100) / 100;
-  s.points.splice(k + 1, 0, [r2(a[0] + ((b[0] - a[0]) * t) / len), r2(a[1] + ((b[1] - a[1]) * t) / len)]);
+  // on an edge along the plan the corner stays exactly on it
+  const at = (u: number, v: number) => (Math.abs(v - u) < 1e-6 ? u : round(u + ((v - u) * t) / len));
+  s.points.splice(k + 1, 0, [at(a[0], b[0]), at(a[1], b[1])]);
   if (!outdoor) {
     for (const o of floor.openings) {
       if (o.room_id !== id) continue;
       if (o.edge > k) o.edge += 1;
       else if (o.edge === k && o.offset > t) {
         o.edge = k + 1;
-        o.offset = r2(o.offset - t);
+        o.offset = round(o.offset - t);
       }
     }
   }

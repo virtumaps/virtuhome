@@ -1,7 +1,8 @@
 // Extensions: add-ons that a separately installed integration (VirtuHome Pro) brings. It registers an
 // ExtensionSource from its own frontend module, `(window.virtuhomeSources ||= []).push(source)`, and
 // imports its extensions' modules itself; the core never fetches or imports extension code. The core
-// hands each extension this API. They share the core's three.js through the context, so they stay small.
+// hands each extension this API. They never get three.js: handing over the whole library would keep every
+// part of it in what each tablet loads (184 kB more), and no extension draws with it.
 //
 // An extension module's default export:
 //   export default { id: "wall_tablet", name: "Wall Tablet", apiVersion: 1, setup(ctx) { ... } }
@@ -16,7 +17,6 @@
 // Assistant runs with no screen open. Each is added only after the user agrees in the core's dialog.
 // And marks on furniture: a piece's lit part glows (a bin's lid) and a tag shows over it. Since core
 // 0.17 also what a washing machine, dryer or dishwasher does (appliance(); check for it).
-import * as THREE from "three";
 import type { ApplianceNow } from "../live/appliances";
 import type { EnergyNow, EnergySources, EnergyToday } from "../live/energy";
 import type { Hass, HassEntity } from "../live/hass";
@@ -228,7 +228,6 @@ export interface AutomationsHandle {
 
 export interface ExtensionContext {
   apiVersion: number;
-  three: typeof THREE;
   /** Runs for every view, now and later; may return a cleanup for when the view goes away. */
   onView(cb: (view: ViewHandle) => void | (() => void)): void;
   /** A section for the card's visual editor (ha-form schema), shown while the extension is installed. */
@@ -324,7 +323,6 @@ function runHook(entry: ViewEntry, hook: (v: ViewHandle) => void | (() => void))
 
 const context: Omit<ExtensionContext, "automations"> = {
   apiVersion: EXT_API_VERSION,
-  three: THREE,
   onView(cb) {
     viewHooks.push(cb);
     for (const entry of views) runHook(entry, cb);

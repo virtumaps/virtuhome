@@ -24,8 +24,12 @@ export const LOADER_BYTES = 4 * 1024;
 // parts (2,030,345 measured), then from 1,860,000 for the phone layout (Now, Leaving?, Rooms, More) and links
 // to a room or device, in a chunk of their own loaded on phones and by links (2,067,829 measured), then from
 // 1,890,000 for rooms a few steps up or down and split-level storeys: their walls, steps and cutaway, and the
-// room's Floor level in the editor (2,079,476 measured)
-export const APP_BYTES = 1_900_000;
+// room's Floor level in the editor (2,079,476 measured), then from 1,900,000 for three features at once: room cards
+// (their view and the renderer they share), feet and inches in the editor, and the home as a file (reading, checking
+// and writing it), each in chunks fetched only when used, and their texts in three languages (2,139,524 measured);
+// lowered from 1,950,000 when extensions stopped being handed all of three.js, with stairs that turn added
+// (1,967,743 measured)
+export const APP_BYTES = 1_795_000;
 // raised from 1,123,987 for the devices (switches, fans, air conditioners, heating, hot water: 1,245,350 measured),
 // then from 1,160,000 for the air quality maps and robots moving on the plan (1,277,740 measured), then from
 // 1,190,000 for accessibility: names, focus and Escape for sheets and menus, and live regions, which are needed
@@ -33,5 +37,7 @@ export const APP_BYTES = 1_900_000;
 // then from 1,200,000 (1,318,035 measured) for the phone's tools behind one button, a new home opening with its roofs
 // off, and pins kept off the roof of a shut house (1,319,302 measured), then from 1,210,000 for what the phone
 // layout needs up front: noticing a phone held upright or a link, and the bar's English words (1,330,346 measured),
-// then from 1,220,000 for heat pumps and outdoor units: their fans turning, their labels and icon (1,343,177 measured)
-export const FIRST_LOAD_BYTES = 1_230_000;
+// then from 1,220,000 for heat pumps and outdoor units: their fans turning, their labels and icon (1,343,177 measured);
+// lowered from 1,230,000 when only the parts of three.js the house uses were left in it (1,167,539 measured, then
+// 1,176,351 with stairs that turn)
+export const FIRST_LOAD_BYTES = 1_075_000;

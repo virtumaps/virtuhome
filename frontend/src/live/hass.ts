@@ -65,7 +65,7 @@ export interface Hass {
   themes?: { darkMode?: boolean };
   language?: string;
   /** The home's location and time zone (Settings → System → General). */
-  config?: { latitude?: number; longitude?: number; elevation?: number; time_zone?: string };
+  config?: { latitude?: number; longitude?: number; elevation?: number; time_zone?: string; unit_system?: { length?: string } };
   /** A state as Home Assistant's frontend writes it: precision, unit, number format, translated states. */
   formatEntityState?(stateObj: HassEntity, state?: string): string;
   callService(domain: string, service: string, data?: Record<string, unknown>, target?: Record<string, unknown>): Promise<unknown>;

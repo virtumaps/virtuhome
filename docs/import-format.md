@@ -101,3 +101,21 @@ more than one floor, add one entry to "floors" for each, lowest first. Reply wit
 ```
 
 Save the reply as a `.json` file and import it.
+
+## The home file
+
+**Edit → Home → Home file → Download the home** makes a `.virtuhome` file: VirtuHome's own plan with its
+pictures, to open again in VirtuHome. It is not meant for other programs to write (use the format above).
+It is a zip archive with:
+
+| File | What |
+|---|---|
+| `plan.json` | `{ "format": "virtuhome-home", "version": 1, "virtuhome": "0.24.0", "plan": { … } }`: the format's version, the VirtuHome that made it, and the plan as VirtuHome stores it. |
+| `pictures/<name>` | Each floor plan picture (JPEG or PNG), under the name that the plan's floors have in `background.file`. |
+
+- `version` goes up when an older VirtuHome could no longer open the file. A higher one than VirtuHome
+  knows is refused. Fields it doesn't know in the plan are kept.
+- Limits: 50 MB for the file and for all it unpacks to, 3.5 MB for the plan, 8 MB and 6000 pixels a side for
+  a picture, 100 files in the archive. Other files in it are ignored.
+- The files are stored without compression; compressed ones open too.
+- Every checksum in the archive is checked, and every picture the plan names has to be there.

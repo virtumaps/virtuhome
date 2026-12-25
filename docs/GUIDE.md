@@ -68,7 +68,9 @@ You need Home Assistant 2025.4 or later. From 2026.11, Home Assistant has HACS b
 4. Open **VirtuHome** in the sidebar. A new home shows **Let's get your home in**, with the demo
    house turning behind it in the evening, its lights on: pick **Trace a floor plan picture**,
    **Start from a house type** (the quickest), **Import a scan or plan** or **Draw it myself**, and
-   the editor opens on that step (see [Get your home in](#get-your-home-in)). To try a finished
+   the editor opens on that step (see [Get your home in](#get-your-home-in)). With a home saved from
+   another Home Assistant, pick **I already have a home file**
+   (see [The home as a file](#the-home-as-a-file)). To try a finished
    home first, tap **Look at the demo home** (see [The demo home](#the-demo-home)). People who aren't administrators see who can
    set it up.
 
@@ -373,7 +375,7 @@ an estate agent's floor plan, or import it from another program. Everything here
 
 The Home tab's parts fold under their headings (**Getting started**, **Check my setup**, **Demo
 home, house type, import**, **Devices**, **Outside walls**, **Roof**, **Sun and weather**,
-**Floors**, **Energy**, **People**, **Top bar**, **Plan file**, **Help**): tap a heading to open its
+**Floors**, **Energy**, **People**, **Top bar**, **Home file**, **Help**): tap a heading to open its
 part, and again to fold it. Getting started is open while it has steps left, Check my setup while it
 has found something. What the last step did (a house type, an import, Smart Setup) is listed at the
 top of the tab.
@@ -411,11 +413,11 @@ Bedroom 1…), doors, windows, stairs, a garden and a roof. Then you drag the wa
    **Four-bed detached**, **Two-bed bungalow**, **Two-bed flat** or **Open-plan single storey**. The
    3D view shows it at once, its roofs off, as it would go in. Nothing is changed yet: pick another
    to compare, or close the picker to have your plan back.
-3. **Fit to my home**: type your home's outside **Width** and **Depth** in metres, as an estate
-   agent's listing gives them. The rooms, garden and roof stretch with the walls; doors, windows and
-   stairs keep their size and stay on their walls. **Mirror left to right** turns it the other way
-   round; for the semi, pick whether it **Joins next door on the** **Left** or **Right**. The 3D view
-   follows each change.
+3. **Fit to my home**: type your home's outside **Width** and **Depth**, as an estate agent's listing
+   gives them (in metres, or [feet and inches](#draw-it-in-the-2d-plan)). The rooms, garden and roof
+   stretch with the walls; doors, windows and stairs keep their size and stay on their walls.
+   **Mirror left to right** turns it the other way round; for the semi, pick whether it **Joins next
+   door on the** **Left** or **Right**. The 3D view follows each change.
 4. **With furniture** (ticked to start with) puts a sofa and a TV in the living room, a table and
    chairs, a run of kitchen units with a sink and a cooker, beds, wardrobes and a bath or shower, each
    against a wall that is free for it at the size you gave: never across a door, nothing tall over a
@@ -497,24 +499,57 @@ what they do when you point at them:
 - Corners and walls snap to the grid and line up with other corners.
 - Furniture, devices, doors and windows move only once they are selected, so nothing moves by
   mistake. Turn furniture with its handle.
-- Keys: arrows nudge the selected piece by 1 cm (with Shift, 10 cm), **R** turns it (Shift+R the
-  other way), **Delete** removes it, **Esc** cancels drawing.
+- Keys: arrows nudge the selected piece by 1 cm (with Shift, 10 cm; in feet and inches ½" and 6"),
+  **R** turns it (Shift+R the other way), **Delete** removes it, **Esc** cancels drawing.
 - With more than one storey, buttons with the floors' names switch between them.
+
+**Metres, or feet and inches:** the plan's measurements, the areas and every box for a length are in
+the units your Home Assistant uses. Edit → **Home** → **Units** changes them for this home:
+**Metric** or **Imperial**.
+- Imperial shows feet and inches to the nearest half inch (**11' 4½"**) and areas in ft². Walls,
+  doors and furniture then snap to round inches, and new doors, fences and patios start at sizes in
+  feet and inches (a door is 2' 8" by 6' 8").
+- Every box takes both, whichever you picked: `11'4"`, `11' 4 1/2"`, `11ft 4in`, `136in`, `3.45 m`,
+  `345 cm` or `3450 mm`.
+- A number on its own is in the unit of the box: metres, or the cm or mm its label names. In Imperial
+  it is in feet, or in inches where the label says **in**.
+- The arrow keys step a box up and down. Type something that isn't a length and the box goes back to
+  the old one; the line at the bottom of the drawer says so.
+- The plan is kept as you typed or drew it. Changing the units only changes how it shows, and never
+  rounds it.
 
 Name the rooms and link them to Home Assistant areas: tap a room, and **Selected** starts with its
 **Name** and **Area** (the areas no room has yet come first). A room still called Room 3 or New room
 takes the area's name when you link it. Edit → **Rooms** lists every room with the same two boxes.
-**Add a room** there puts a 3 × 3 m room beside the house.
+**Add a room** there puts a 3 × 3 m room (10 × 10 ft) beside the house.
 
 Until the home has its first room, the 3D view says **Your home will show here**.
 
 **Rooms a few steps up or down** (a kitchen extension two steps down, a raised dining area): tap the
 room and set its **Floor level** in **Selected**, with **2 steps down**, **1 step down**, **Level**,
-**1 step up**, **2 steps up**, or any height in cm (up to 1.5 m either way). The 2D plan shows it
-under the room's name (**20.0 m² · −36 cm**). Its floor and everything in it move up or down; the
-ceiling stays where it is. A door or opening to a room at another level stands on the higher floor,
-with steps down into the lower room, as wide as the opening (a step for every 18 cm or so). For a
-longer flight, add **Stairs**.
+**1 step up**, **2 steps up**, or any height in cm or inches (up to 1.5 m either way). The 2D plan
+shows it under the room's name (**20.0 m² · −36 cm**, or **215 ft² · −14"**). Its floor and
+everything in it move up or down; the ceiling stays where it is. A door or opening to a room at
+another level stands on the higher floor, with steps down into the lower room, as wide as the opening
+(a step for every 18 cm or so). For a longer flight, add **Stairs**.
+
+**Stairs:** add **Stairs** to a room (**Add furniture and decor** → search "stairs"). They are as tall
+as the storey, and the floor above opens over them. In the 2D plan an arrow runs from the bottom step
+to the top one. Pick how they turn under **Style**:
+- **Stairs**: one straight flight.
+- **L-shaped stairs**: a quarter turn at a landing.
+- **U-shaped stairs**: back on themselves at a half landing.
+- **Winder stairs**: a quarter turn on three wedge-shaped steps, as in many terraced houses.
+- **Spiral stairs**: round a pole.
+
+Stairs that turn have a few settings more:
+- **Turns**: **Left** or **Right** on the way up.
+- **Steps before the turn**: **−** and **+** move the turn. Winders can be right at the bottom or the
+  top. L-shaped and winder stairs get longer on one side as they get shorter on the other, and their
+  corner stays where it is; their **Width** and **Depth** do the same job.
+- **Stair width**: how wide each flight is.
+- **Balustrade**: starts on the inside of the turn; **Side going up** changes it. A spiral's goes
+  round the outside.
 
 For an upstairs, [add a floor](#storeys): the floor below shows faintly in the 2D plan, to draw the
 new floor's rooms over.
@@ -557,14 +592,14 @@ rooms open to each other. Rooms come out along the middle of their walls, like r
 Drag the picture to move it. Its panel fades it, turns it (also a quarter turn at a time), sets the
 scale again, takes **Another picture…** or removes it. Each floor has its own picture: pick the floor
 with the buttons at the top of the 2D plan. Only the 2D plan shows the picture. It is
-kept in Home Assistant (`.virtuhome/backgrounds`, for signed-in users only) and deleted when you
-remove it and save.
+kept in Home Assistant (`.virtuhome/backgrounds`, for signed-in users only). Once you remove it and
+save, it is deleted with the last restore point that shows it.
 
 ### Storeys
 
 Edit → **Home** → **Floors** lists each storey: its name, the Home Assistant floor it belongs to
-(**HA floor**), its **Level (m)** above the ground floor, its **Height**, and its **Outside** walls
-(**Same as the house** or its own finish).
+(**HA floor**), its **Level (m)** (or **(ft)**) above the ground floor, its **Height**, and its
+**Outside** walls (**Same as the house** or its own finish).
 
 - **Add a floor** puts a new storey on top, as high as the one below, linked to the Home Assistant
   floor of its level when there is one. VirtuHome shows it, ready to draw its rooms in the 2D plan.
@@ -586,9 +621,38 @@ Edit → **Home** → **Floors** lists each storey: its name, the Home Assistant
 - **Save** writes the plan to Home Assistant. Closing with changes asks first (**Discard**).
 - If someone else saved meanwhile, VirtuHome asks before saving over it (**Save mine**).
 - **Restore points:** every save keeps the version before it; the last 20 are in Edit → **Home** →
-  **Plan file** → **Restore points** (**Restore**).
-- **Plan file:** Edit → **Home** → **Plan file** → **Download** saves the plan as a file; **Load…** replaces the plan
-  with one. The plan also goes into Home Assistant's own backups.
+  **Home file** → **Restore points** (**Restore**), with their floor plan pictures.
+- The plan and its pictures also go into Home Assistant's own backups.
+
+### The home as a file
+
+Edit → **Home** → **Home file** → **Download the home** saves your home as one `.virtuhome` file: a
+copy to keep somewhere else, to take to another Home Assistant, or to give to someone who helps you.
+It is the home as it stands in the editor, with changes you haven't saved yet.
+
+**Open a home file…** puts such a file in place of your home. It first says what is in the file and
+asks. The home you had becomes a restore point, and **Undo** brings it back too, with unsaved changes,
+until you close the editor. The opened home is saved at once.
+
+- **What is in it:** the plan (rooms, furniture, garden, roof, which way the house faces), its floor
+  plan pictures, VirtuHome's settings, and the names of your rooms and of every linked entity: lights,
+  sensors, people, cameras, locks. Someone who has the file can see how your home is laid out and where
+  its cameras and sensors are, so give it only to people you trust.
+- **What is not in it:** passwords and alarm codes, what your devices are doing, camera images, your
+  address, restore points, your dashboards, licence keys, and extensions with their settings and
+  automations. A photo of a floor plan loses the place and date it was taken.
+- **On another Home Assistant** some of the linked entities may not exist. They stay on the plan, and
+  **Check my setup** lists them so you can link others in their place
+  (see [Troubleshooting](#troubleshooting)). **Place devices automatically** adds what is still missing.
+- **Nothing changes unless all of it works.** A file that is damaged, not complete, over 50 MB or from
+  a newer VirtuHome is refused with the reason, and your home stays as it was. If someone else saves
+  while a file is being opened, VirtuHome asks before replacing theirs.
+- Plan files downloaded with older versions (`.json`) open too. They have no pictures in them, so a
+  floor keeps its picture only if this Home Assistant still has it.
+- **In the Companion app** the file goes to your phone's downloads, or iOS asks where to put it. The
+  app may give it another name; it opens all the same.
+- The demo home can be downloaded, and a file can be opened in the online demo: it stays in your
+  browser and nothing is saved.
 
 ## Place your devices
 
@@ -797,7 +861,7 @@ Tap a room in 3D (or **Show** in **Rooms**):
 
 Tap a piece of furniture for its **Style** (swap a sofa for a corner sofa, keeping where it stands),
 **Colour**, **Upholstery**, **Width**, **Depth**, **Height**, **Above floor**, **Turn** and mirror,
-**Duplicate** and **Remove**. Stairs also have a **Balustrade**.
+**Duplicate** and **Remove**. Stairs also have a **Balustrade**, and [can turn](#draw-it-in-the-2d-plan).
 
 **Doors and drawers that open:** link a **Wardrobe**, **Cupboard**, **Sideboard**, **Chest of
 drawers**, **Kitchen base unit**, **Wall cupboard**, **Tall unit / oven**, **Fridge** or **American
@@ -851,7 +915,8 @@ Edit → **Rooms** → **Add back garden** or **Add front area** adds an area as
 **Add a patio** and **Add a deck** add one in the back garden. Tap an area for its **Name**,
 **Ground** (Lawn, Patio, Deck, Path, Driveway, Flower bed or Gravel) and **Area** (its lights light
 it up at night). Drag its blue corners to shape it; drag a + from the middle of an edge to add a
-corner. Type a rectangle's **Size m**, or a round area's **Across m**. **Duplicate** copies it.
+corner. Type a rectangle's **Size m**, or a round area's **Across m** (**ft** in
+[Imperial](#draw-it-in-the-2d-plan), and inches for the small sizes below). **Duplicate** copies it.
 
 **Patios, paths and driveways:**
 - **Laid with**: Indian sandstone, Porcelain, Concrete slabs, Slate, Granite, Limestone, Travertine,
@@ -945,9 +1010,9 @@ roof a **Roof lantern**). Drag them along the roof once selected.
 
 **Solar panels** go on the sunniest slope, as many as fit. Tap them to set:
 - **Across** and **Up**: how many panels; **Portrait** or **Landscape**; **All black** or **Blue**.
-- **Panel size (mm)**: pick a common size or type **Long** and **Short** from the label on the back
-  of a panel. A new size changes every array of the same panels, and new arrays take the size and
-  power of those already on the roof.
+- **Panel size (mm)** (or **(in)**): pick a common size or type **Long** and **Short** from the label
+  on the back of a panel. A new size changes every array of the same panels, and new arrays take the
+  size and power of those already on the roof.
 - **Each (W)**: each panel's peak power. On a flat roof, **Tilt °** puts them on frames.
 - **Shines with**: the power sensor of their string (PV1, PV2…), so they shine with what it makes.
 - **Fill the slope**: as many as fit.
@@ -1079,12 +1144,46 @@ height: 440
 | `alarm` | Alarm panel in the top bar (and the only one in its sheet) | an `alarm_control_panel` entity, or `none` | the first alarm panel (the sheet shows every one) |
 | `chips` | Values in the top bar | a list of entities (up to 6); `[]` shows none | the home's own (Edit → Home → Top bar) |
 | `phone` | Phone layout: a bar along the bottom | `true` (always), `false` (never); the editor's **On phones held upright** leaves it out | on phones held upright (see [On a phone](#on-a-phone)) |
+| `room` | Show one room → Room | a room's or garden area's name, id or Home Assistant area (see [One room on a card](#one-room-on-a-card)) | the whole house |
+| `room_sheet` | Show one room → Its scenes and controls under it | `true` / `false` | `false` |
 | `stats` | (YAML only) | `true` shows the frame rate and graphics level in a corner, for reporting a slow device | `false` |
 
 Extensions add their own sections to the visual editor (below).
 
 A card works with a keyboard and a screen reader as the sidebar does, with the **List of rooms and
 devices** among its buttons (see [Keyboard and screen readers](#keyboard-and-screen-readers)).
+
+### One room on a card
+
+For a dashboard made room by room, a card can show one room on its own, close up. In the card's
+visual editor, open **Show one room** and pick the **Room**; in YAML:
+
+```yaml
+type: custom:virtuhome-card
+room: kitchen
+room_sheet: true
+```
+
+- The card opens on the room and shows only that room, with its devices to tap and its name in the
+  corner. Tap the name or the floor to open its sheet. **Its scenes and controls under it**
+  (`room_sheet`) keeps the sheet under the room all the time.
+- Drag sideways to turn the room; it always stays in view. Pinch to zoom (with a mouse: hold Ctrl
+  and scroll), and double-tap beside the room to go back to the start. Swiping up or down scrolls
+  the dashboard.
+- `room` is the room's name, its id or its Home Assistant area. The visual editor uses the area or
+  the id, so the card still finds the room after you rename it. If two rooms have the same name, add
+  `floor` to say which one.
+- Garden areas work as well: a lawn shows the patio and deck on it too.
+- A card is as wide as you make it, and 240 pixels high unless you set **Height** (the sheet comes
+  under that). In a sections view you can also drag it to a size.
+- What belongs to the whole house isn't on the card: the floors, search, the alarm, energy, the
+  weather's rain and wind, and extensions. An alert shows only if it is in this room. Next to an
+  open doorway you see the opening, not the room behind it.
+- Many room cards on one page are fine, also next to a card with the whole house: they are drawn one
+  after another by one shared 3D view, and only when something changes.
+
+If the card says **Room not found**, the room was removed, or its name in the card has a typo. Edit
+the card and pick a room. **Check my setup** → **Dashboard card** lists every such card.
 
 ## Extensions and VirtuHome Pro
 
@@ -1193,12 +1292,14 @@ iPhone and iPad it means iOS 15 or later, which runs from the iPad Air 2 and the
 on. A Fire HD 8 (2022) runs it well with **Tablet** graphics.
 
 **Where is my plan kept?** In Home Assistant (`.storage/virtuhome.plan`, with the last 20 restore
-points in `.storage/virtuhome.history`), so Home Assistant's backups include it.
+points in `.storage/virtuhome.history`), so Home Assistant's backups include it. To keep a copy
+somewhere else, or take it to another Home Assistant, see [The home as a file](#the-home-as-a-file).
 
 **Can I have more than one home?** One Home Assistant has one VirtuHome plan.
 
-**Does it work in feet and inches?** Measurements are in metres. The floor plan picture's scale takes
-feet and inches (`11'4"`).
+**Does it work in feet and inches?** Yes. A Home Assistant set to US units shows them from the start;
+Edit → **Home** → **Units** → **Imperial** does it for any home
+([how to type them](#draw-it-in-the-2d-plan)).
 
 **Is it free?** Yes, under the GPL-3.0 licence. Extensions are separate.
 
@@ -1222,7 +1323,8 @@ it's put right.
   named and linked like the area, beside the house, to move where it belongs.
 - **Dashboard card**: the card missing from your dashboards' resources, or an old version there
   (**Add it again**), or this page still running an older VirtuHome than the one installed
-  (**Reload**). Just after Home Assistant restarts it says **Checking…** until Home Assistant has
+  (**Reload**). It also names the [room cards](#one-room-on-a-card) whose room isn't in your home.
+  Just after Home Assistant restarts it says **Checking…** until Home Assistant has
   finished starting.
 - **Graphics on this device**: Automatic stepped down because turning the view was slow (**Try
   again**), or the browser draws without the graphics card.

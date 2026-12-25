@@ -310,22 +310,23 @@ export class RealisticLook {
   private texSize: number;
   private aniso: number;
 
-  constructor(private renderer: WebGLRenderer, private scene: Scene, private camera: PerspectiveCamera, ultra: boolean) {
+  /** The shadow map has to be drawn again with this look's next frame. */
+  private shadowsDue = true;
+  /** What this look has the shared uniforms at: another view may have set them to its own weather since. */
+  private mood = { fill: 1, wet: 0, snow: 0, lamps: 1, tint: new Color(1, 1, 1), sway: new Vector2() };
+
+  /** `room`: a room card's, whose shadows cover one room. */
+  constructor(private renderer: WebGLRenderer, private scene: Scene, private camera: PerspectiveCamera, ultra: boolean, room = false) {
     this.ultra = ultra;
     this.texSize = ultra ? 1024 : 512;
     this.aniso = Math.min(ultra ? 16 : 8, renderer.capabilities.getMaxAnisotropy());
-    renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = PCFShadowMap;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
+    this.claim();
     const pmrem = new PMREMGenerator(renderer);
     this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
     scene.environment = this.envTex;
     this.sun.castShadow = true;
-    const size = ultra ? 4096 : 2048;
+    const size = room ? 1024 : ultra ? 4096 : 2048;
     this.sun.shadow.mapSize.set(size, size);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.025;
@@ -337,6 +338,16 @@ export class RealisticLook {
     scene.background = this.skyTex;
     if (ultra) this.setupComposer();
     this.setNight(false);
+  }
+
+  /** Sets the renderer up for this look: room cards share one, with each other's looks and the model look. */
+  private claim(): void {
+    const r = this.renderer;
+    r.toneMapping = ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = PCFShadowMap;
+    r.shadowMap.autoUpdate = false;
   }
 
   // ------------------------------------------------------------------ materials and meshes
@@ -523,7 +534,6 @@ export class RealisticLook {
     const nightEnv = 0.05 + 0.025 * cloud;
     this.envBase = dayEnv + (nightEnv - dayEnv) * dark;
     this.scene.environmentIntensity = this.envBase;
-    this.renderer.toneMappingExposure = 1.0;
     WEATHER.uFill.value = 1 + 0.75 * (1 - cloud) * (1 - dark);
     // dusk colours the sky's light, warm and then rose and blue; cloud greys it again
     const { sky: clear, tint } = duskColours(el);
@@ -538,6 +548,12 @@ export class RealisticLook {
     this.ground(sky, el, dark, glow);
     WEATHER.uWet.value = sky?.wet ?? 0;
     WEATHER.uSnow.value = sky?.snowCover ?? 0;
+    const m = this.mood;
+    m.fill = WEATHER.uFill.value;
+    m.wet = WEATHER.uWet.value;
+    m.snow = WEATHER.uSnow.value;
+    m.lamps = LAMP_GAIN.value;
+    m.tint.copy(WEATHER.uSkyTint.value);
     this.placeSun();
     this.applyFx();
   }
@@ -664,7 +680,7 @@ export class RealisticLook {
     const drift: [number, number] = [Math.sin(b) * sky.wind, -Math.cos(b) * sky.wind];
     // plants lean a few centimetres per metre of height in a strong wind
     const lean = this.calm ? 0 : Math.min(1, Math.max(0, (sky.wind - 4) / 10)) * 0.05;
-    WEATHER.uSway.value.set(Math.sin(b) * lean, -Math.cos(b) * lean);
+    this.mood.sway.set(Math.sin(b) * lean, -Math.cos(b) * lean);
     this.falling = this.fx.set({ rain: sky.rain, snow: sky.snow, drift, dark: this.dark });
   }
 
@@ -711,7 +727,7 @@ export class RealisticLook {
 
   /** The shadow map is redrawn only when something in the scene moved, not when the camera did. */
   markShadows(): void {
-    this.renderer.shadowMap.needsUpdate = true;
+    this.shadowsDue = true;
   }
 
   // ------------------------------------------------------------------ frames
@@ -743,6 +759,16 @@ export class RealisticLook {
   }
 
   render(): void {
+    const m = this.mood;
+    WEATHER.uFill.value = m.fill;
+    WEATHER.uWet.value = m.wet;
+    WEATHER.uSnow.value = m.snow;
+    WEATHER.uSkyTint.value.copy(m.tint);
+    WEATHER.uSway.value.copy(m.sway);
+    LAMP_GAIN.value = m.lamps;
+    this.claim();
+    this.renderer.shadowMap.needsUpdate = this.shadowsDue;
+    this.shadowsDue = false;
     this.placeFog();
     if (!this.composer) {
       this.renderer.render(this.scene, this.camera);

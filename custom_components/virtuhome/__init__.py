@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from datetime import timedelta
 from pathlib import Path
@@ -91,6 +92,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     else:
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _register_card)
 
+    # the panel keeps clear of a phone's status bar and home bar itself (panel.ts); Home Assistant
+    # 2026.7 and later pad it too unless told not to, and older ones don't know the option
+    safe_area: dict[str, Any] = {}
+    if "handle_safe_area" in inspect.signature(panel_custom.async_register_panel).parameters:
+        safe_area["handle_safe_area"] = True
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name=PANEL_ELEMENT,
@@ -100,6 +106,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sidebar_icon=PANEL_ICON,
         require_admin=False,
         config={"version": version},
+        **safe_area,
     )
     _LOGGER.debug("VirtuHome %s set up, plan revision %s", version, store.revision)
     return True
