@@ -6,7 +6,7 @@ import { Color, ShapeUtils, Vector2 } from "three";
 import { groundOf, type Fence, type Floor, type Furniture, type OutdoorArea, type Plan, type Room, type Vec2 } from "../model/plan";
 import { bounds, labelPoint, pointInPolygon, segmentDistance } from "../model/geom";
 import { layoutWalls, OUTSIDE, type PlacedOpening, type WallLayout, type WallSegment } from "../model/walls";
-import { levelOf, lowestLevel, openingSteps, partWayUp, type StepBlock } from "../model/levels";
+import { levelOf, lowestLevel, openingSteps, overlaps, partWayUp, type StepBlock } from "../model/levels";
 import { EXTERIOR_FINISHES, FLOOR_FINISHES, parseHex, UPHOLSTERY, WALL_FINISHES, type FinishDef } from "./finishes";
 import { baseHeight, CEILING_LAMPS, FURNITURE, furnitureType, paintRoles, type Part, type Role } from "./furniture-lib";
 import { isStairs, stairLayout } from "./stairs";
@@ -377,7 +377,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
   // ---------------------------------------------------------------- room floors
   const wells = stairwells(plan, floorIndex);
   const wellBounds = wells.map((w) => bounds(w.hole));
-  const overlaps = (a: { minX: number; minZ: number; maxX: number; maxZ: number }, b: typeof a) =>
+  const touches = (a: { minX: number; minZ: number; maxX: number; maxZ: number }, b: typeof a) =>
     a.minX < b.maxX && b.minX < a.maxX && a.minZ < b.maxZ && b.minZ < a.maxZ;
   const cutsRoom = (k: number, ri: number) => wells[k].room < 0 || wells[k].room === ri;
   /** A piece of room ri's floor with its stairwells taken out of it. */
@@ -385,7 +385,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     let pieces = [poly];
     wells.forEach((w, k) => {
       if (!cutsRoom(k, ri)) return;
-      pieces = pieces.flatMap((p) => (overlaps(bounds(p), wellBounds[k]) ? subtractConvex(p, w.hole) : [p]));
+      pieces = pieces.flatMap((p) => (touches(bounds(p), wellBounds[k]) ? subtractConvex(p, w.hole) : [p]));
     });
     return pieces;
   };
@@ -400,7 +400,7 @@ export function buildFloor(plan: Plan, floorIndex: number, pal: Palette, opt: Bu
     const edgeDist = (x: number, z: number) => Math.min(...edges.map(([a, c]) => segmentDistance([x, z], a, c).d));
     const up: V3 = [0, 1, 0];
     const down: V3 = [0, -1, 0];
-    const holed = wellBounds.some((wb, k) => cutsRoom(k, ri) && overlaps(b, wb));
+    const holed = wellBounds.some((wb, k) => cutsRoom(k, ri) && touches(b, wb));
     const kept: Vec2[][] = [];
     for (let gx = Math.floor(b.minX / grid) * grid; gx < b.maxX; gx += grid) {
       for (let gz = Math.floor(b.minZ / grid) * grid; gz < b.maxZ; gz += grid) {
@@ -718,17 +718,48 @@ function frameAlong(a: Vec2, dir: Vec2, across: Vec2): { c: number; s: number; o
   return { c, s, ou: a[0] * c + a[1] * s, ov: -a[0] * s + a[1] * c };
 }
 
+/**
+ * Ceilings over storey fi's rooms: under the floor of the storey above, else just under the tops of the
+ * walls, open where stairs go up. The house never has them (it is seen from above); they are for looking
+ * out of a camera's lens.
+ */
+export function buildCeilings(plan: Plan, fi: number, colour: V3): Geo {
+  const g = new Geo();
+  g.useSurface("wall:paint");
+  const floor = plan.floors[fi];
+  const wells = plan.floors.flatMap((to, k) => (k > fi ? stairwells(plan, k).filter((w) => w.from === fi).map((w) => ({ ...w, to })) : []));
+  const down: V3 = [0, -1, 0];
+  floor.rooms.forEach((r, ri) => {
+    let y = floor.elevation + floor.height;
+    for (const other of plan.floors) for (const q of other.rooms) {
+      const under = other.elevation + levelOf(q) - SLAB;
+      if (under < y && under > floor.elevation + levelOf(r) + 1.5 && overlaps({ rooms: [r] }, { rooms: [q] })) y = under;
+    }
+    fillPolygon(g, r.points, y - 0.005, colour, ri, 0.8, down, wells.map((w) => w.hole));
+  });
+  // the floor of a room over the lower steps stays: its underside
+  for (const { hole, room, to } of wells) to.rooms.forEach((q, qi) => {
+    if (room < 0 || qi === room) return;
+    const kept = clipPlanes(q.points, outsideOf(hole).map((f) => (p) => -f(p)));
+    if (kept.length < 3) return;
+    const mid: Vec2 = [hole.reduce((n, p) => n + p[0], 0) / hole.length, hole.reduce((n, p) => n + p[1], 0) / hole.length];
+    fillPolygon(g, kept, to.elevation + levelOf(q) - SLAB - 0.005, colour, floor.rooms.findIndex((r) => pointInPolygon(mid, r.points)), 0.8, down);
+  });
+  return g;
+}
+
 /** A flat polygon at height y, in lighting-grid cells. */
-function fillPolygon(g: Geo, pts: Vec2[], y: number, colour: V3, room: number, cell: number): void {
-  const up: V3 = [0, 1, 0];
+function fillPolygon(g: Geo, pts: Vec2[], y: number, colour: V3, room: number, cell: number, up: V3 = [0, 1, 0], holes: Vec2[][] = []): void {
   const b0 = bounds(pts);
   for (let gx = Math.floor(b0.minX / cell) * cell; gx < b0.maxX; gx += cell) {
     for (let gz = Math.floor(b0.minZ / cell) * cell; gz < b0.maxZ; gz += cell) {
-      const piece = clipToRect(pts, gx, gz, gx + cell, gz + cell);
-      if (piece.length < 3) continue;
-      const tris = ShapeUtils.triangulateShape(piece.map(([x, z]) => new Vector2(x, z)), []);
-      const ids = piece.map(([x, z]) => g.vertex([x, y, z], up, colour, room));
-      for (const [a, c, d] of tris) g.tri(ids[a], ids[c], ids[d], up);
+      const whole = clipToRect(pts, gx, gz, gx + cell, gz + cell);
+      if (whole.length < 3) continue;
+      for (const piece of holes.reduce((ps, hole) => ps.flatMap((p) => subtractConvex(p, hole)), [whole])) {
+        const tris = ShapeUtils.triangulateShape(piece.map(([x, z]) => new Vector2(x, z)), []);
+        const ids = piece.map(([x, z]) => g.vertex([x, y, z], up, colour, room));
+        for (const [a, c, d] of tris) g.tri(ids[a], ids[c], ids[d], up);
+      }
     }
   }
 }
@@ -1453,17 +1484,21 @@ function clipPlanes(pts: Vec2[], planes: ((p: Vec2) => number)[]): Vec2[] {
   return clean;
 }
 
-/** A polygon minus a convex hole: one piece per edge of the hole, each outside that edge and inside the ones before it. */
-function subtractConvex(poly: Vec2[], hole: Vec2[]): Vec2[][] {
+/** For each edge of a convex hole, a function that is >= 0 outside that edge. */
+function outsideOf(hole: Vec2[]): ((p: Vec2) => number)[] {
   const cx = hole.reduce((s, p) => s + p[0], 0) / hole.length;
   const cz = hole.reduce((s, p) => s + p[1], 0) / hole.length;
-  // >= 0 outside each edge
-  const outside = hole.map((a, i) => {
+  return hole.map((a, i) => {
     const b = hole[(i + 1) % hole.length];
     let nx = b[1] - a[1], nz = a[0] - b[0];
     if ((cx - a[0]) * nx + (cz - a[1]) * nz > 0) [nx, nz] = [-nx, -nz];
     return (p: Vec2) => (p[0] - a[0]) * nx + (p[1] - a[1]) * nz;
   });
+}
+
+/** A polygon minus a convex hole: one piece per edge of the hole, each outside that edge and inside the ones before it. */
+function subtractConvex(poly: Vec2[], hole: Vec2[]): Vec2[][] {
+  const outside = outsideOf(hole);
   const pieces: Vec2[][] = [];
   outside.forEach((f, k) => {
     const piece = clipPlanes(poly, [...outside.slice(0, k).map((g) => (p: Vec2) => -g(p)), f]);

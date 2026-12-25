@@ -68,8 +68,8 @@ function inner(points: Vec2[]): Vec2[] {
 }
 
 /** Whether two storeys' rooms overlap on the plan (one over the other), not just side by side. */
-export function overlaps(a: Floor, b: Floor): boolean {
-  const over = (x: Floor, y: Floor) => x.rooms.some((r) => inner(r.points).some((p) => y.rooms.some((q) => pointInPolygon(p, q.points))));
+export function overlaps(a: Pick<Floor, "rooms">, b: Pick<Floor, "rooms">): boolean {
+  const over = (x: Pick<Floor, "rooms">, y: Pick<Floor, "rooms">) => x.rooms.some((r) => inner(r.points).some((p) => y.rooms.some((q) => pointInPolygon(p, q.points))));
   return over(a, b) || over(b, a);
 }
 
