@@ -18,7 +18,7 @@ import { FLOOR_FINISHES, type FinishDef } from "../scene/finishes";
 import { CEILING_LAMPS, furnitureType } from "../scene/furniture-lib";
 import { isStairs, stairLayout } from "../scene/stairs";
 import { fenceStyle } from "../scene/fences";
-import { styleOf } from "../scene/joinery";
+import { foldLeaves, foldLine, styleOf } from "../scene/joinery";
 import { greyPixels, imageCorners, insideImage, placeImage, prepareImage, rescale } from "./background";
 import type { FindResult } from "./roomfind";
 import { foundToPlan, startTicks, SURE } from "./roomfind-apply";
@@ -485,6 +485,16 @@ export class Plan2D {
               const mid = (po.t0 + po.t1) / 2;
               line(P(po.t0, 0.025), P(mid + 0.05, 0.025), "p2-leaf");
               line(P(mid - 0.05, -0.025), P(po.t1, -0.025), "p2-leaf");
+            } else if (style === "bifold") {
+              // the leaves half folded, zigzagging along the track they run in
+              const n = foldLeaves(o), l = len / n;
+              const left = (o.hinge ?? "left") === "left";
+              const pt = (u: number, v: number): Vec2 => {
+                const q = P(left ? po.t0 + u : po.t1 - u, 0);
+                return [q[0] + swing[0] * v, q[1] + swing[1] * v];
+              };
+              for (const { p, angle } of foldLine(l, n, 0.6)) line(pt(p[0], p[1]), pt(p[0] + l * Math.cos(angle), p[1] + l * Math.sin(angle)), "p2-leaf");
+              line(P(po.t0, 0), P(po.t1, 0), "p2-swing");
             } else if (style === "barn") {
               // on the wall's face, and dashed where it slides to
               const off = side * (t + 0.04);

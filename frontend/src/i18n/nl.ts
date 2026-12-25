@@ -323,6 +323,7 @@ export const NL: Translation = {
   "door.panel": "Paneeldeur",
   "door.glazed": "Met glas",
   "door.french": "Openslaande deuren",
+  "door.bifold": "Vouwdeuren",
   "door.sliding": "Glazen schuifpui",
   "door.barn": "Schuurdeur",
   "window.casement": "Draairaam",

@@ -31,7 +31,7 @@ import {
   type RoofFace, type RoofModel,
 } from "../scene/roofs";
 import { suggestRoofs, type HouseKind, type RoofChoice } from "../auto/roof";
-import { controlsFor, defaultFinish, styleOf, stylesFor } from "../scene/joinery";
+import { controlsFor, defaultFinish, FOLD_LEAVES, foldLeaves, styleOf, stylesFor } from "../scene/joinery";
 import { pointInPolygon, segmentDistance } from "../model/geom";
 import { layoutWalls, openingPoint } from "../model/walls";
 import { cameraRig } from "../scene/cameras";
@@ -2631,12 +2631,18 @@ export class Editor {
         chip(t("editor.opening.inwards"), o.swing !== "out", () => upd(t("editor.opening.openAWhatInwards", { what }), (x) => (x.swing = "in"))),
         chip(t("editor.opening.outwards"), o.swing === "out", () => upd(t("editor.opening.openAWhatOutwards", { what }), (x) => (x.swing = "out"))),
       ) : null,
+      ctl.folds ? h("div", { class: "ed-row" },
+        h("label", {}, t("editor.opening.leaves")),
+        ...Array.from({ length: FOLD_LEAVES[1] - FOLD_LEAVES[0] + 1 }, (_, i) => FOLD_LEAVES[0] + i).map((n) =>
+          chip(String(n), foldLeaves(o) === n, () => upd(t("editor.opening.leavesOf", { n }), (x) => (x.leaves = n)))),
+      ) : null,
       ctl.side ? h("div", { class: "ed-row" },
         h("label", {}, t("editor.opening.hangs")),
         chip(room ? t("editor.opening.inName", { name: room.name }) : t("editor.opening.inside"), o.swing !== "out", () => upd(t("editor.opening.hangAWhatInside", { what }), (x) => (x.swing = "in"))),
         chip(room ? t("editor.opening.outsideName", { name: room.name }) : t("editor.outside"), o.swing === "out", () => upd(t("editor.opening.hangAWhatOutside", { what }), (x) => (x.swing = "out"))),
       ) : null,
-      ctl.hinge || ctl.slide ? h("div", { class: "ed-row" },
+      ctl.hinge || ctl.slide || ctl.folds ? h("div", { class: "ed-row" },
+        ctl.folds ? h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.opening.foldTheOtherWay"), (x) => (x.hinge = x.hinge === "right" ? "left" : "right")) }, t("editor.opening.foldTheOtherWay")) : null,
         ctl.hinge ? h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.opening.flipAWhatS", { what }), (x) => (x.hinge = x.hinge === "right" ? "left" : "right")) }, t("editor.flipHinge")) : null,
         ctl.slide ? h("button", { class: "ed-btn ghost small", onclick: () => upd(t("editor.opening.slideAWhatThe", { what }), (x) => (x.hinge = x.hinge === "right" ? "left" : "right")) }, t("editor.opening.slideTheOtherWay")) : null,
       ) : null,

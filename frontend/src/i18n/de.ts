@@ -323,6 +323,7 @@ export const DE: Translation = {
   "door.panel": "Kassetten",
   "door.glazed": "Verglast",
   "door.french": "Flügeltür mit Glas",
+  "door.bifold": "Falttür",
   "door.sliding": "Glasschiebetür",
   "door.barn": "Scheunentor",
   "window.casement": "Flügel",

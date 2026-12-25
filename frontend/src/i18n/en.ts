@@ -345,6 +345,7 @@ export const EN = {
   "door.panel": "Panelled",
   "door.glazed": "Glazed",
   "door.french": "French doors",
+  "door.bifold": "Bifold doors",
   "door.sliding": "Sliding glass",
   "door.barn": "Barn door",
   "window.casement": "Casement",

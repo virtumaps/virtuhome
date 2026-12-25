@@ -31,6 +31,8 @@
 - **Look through a camera**: tap a camera and the view flies to its lens and shows its live picture in
   place, fading into the house around it. **Back** returns. A long press still opens its dialog, and a
   link (`?camera=camera.front_door`) lets a doorbell's notification open straight on it.
+- **Bifold doors**: a new door style, with 2 to 7 leaves that fold inwards or outwards to either side, and
+  fold open and shut with their sensor.
 
 ### Changed
 - **Opens faster**: what a tablet downloads to show the house is a seventh smaller.

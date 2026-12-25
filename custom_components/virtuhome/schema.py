@@ -60,6 +60,8 @@ OPENING = vol.Schema(
         vol.Optional("sheltered"): vol.Any(None, bool),
         # doors: the smart lock on it
         vol.Optional("lock"): _ENTITY,
+        # bifold doors: how many leaves they have (null: as many as fit)
+        vol.Optional("leaves"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=20))),
     },
     extra=vol.ALLOW_EXTRA,
 )

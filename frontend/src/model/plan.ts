@@ -94,6 +94,8 @@ export interface Opening {
   color?: string | null;
   /** Glazing bars across the glass (a Georgian grid). */
   bars?: boolean;
+  /** Bifold doors: how many leaves they have; null = as many as fit their width. */
+  leaves?: number | null;
   /** Windows: out of the rain (under a porch), so no warning when it rains while it is open. */
   sheltered?: boolean | null;
 }

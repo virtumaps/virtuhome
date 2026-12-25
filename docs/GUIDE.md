@@ -552,6 +552,10 @@ everything in it move up or down; the ceiling stays where it is. A door or openi
 another level stands on the higher floor, with steps down into the lower room, as wide as the opening
 (a step for every 18 cm or so). For a longer flight, add **Stairs**.
 
+**Bifold doors:** add a door, type how wide it is, and pick **Bifold doors** as its style. **Leaves**
+sets how many there are (2 to 7), **Opens** whether they fold inwards or outwards, and **Fold the other
+way** which side they stack on. With a **Sensor** they fold open and shut with it.
+
 **Stairs:** add **Stairs** to a room (**Add furniture and decor** → search "stairs"). They are as tall
 as the storey, and the floor above opens over them. In the 2D plan an arrow runs from the bottom step
 to the top one. Pick how they turn under **Style**:

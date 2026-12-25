@@ -12,7 +12,7 @@ import type { Key } from "../i18n";
 
 /** The styles of each kind of opening, with their names in the table. */
 export const DOOR_STYLES = {
-  flush: "door.flush", panel: "door.panel", glazed: "door.glazed", french: "door.french", sliding: "door.sliding", barn: "door.barn",
+  flush: "door.flush", panel: "door.panel", glazed: "door.glazed", french: "door.french", bifold: "door.bifold", sliding: "door.sliding", barn: "door.barn",
 } as const satisfies Record<string, Key>;
 export const WINDOW_STYLES = {
   casement: "window.casement", tilt: "window.tilt", awning: "window.awning", sash: "window.sash", sliding: "window.sliding", fixed: "window.fixed",
@@ -42,17 +42,18 @@ export function defaultFinish(kind: OpeningKind): JoineryFinish {
 const HINGED = new Set(["flush", "panel", "glazed", "casement"]);
 const SWINGS = new Set([...HINGED, "french", "side"]);
 const SLIDES = new Set(["sliding", "barn"]);
-const GLAZED_DOORS = new Set(["glazed", "french", "sliding"]);
+const GLAZED_DOORS = new Set(["glazed", "french", "bifold", "sliding"]);
 
 /** Which of the editor's controls mean something for an opening. */
-export function controlsFor(o: Opening): { hinge: boolean; swing: boolean; side: boolean; slide: boolean; bars: boolean } {
+export function controlsFor(o: Opening): { hinge: boolean; swing: boolean; side: boolean; slide: boolean; folds: boolean; bars: boolean } {
   const s = styleOf(o);
   return {
     hinge: HINGED.has(s) && (o.kind !== "window" || paneCount(o.width) === 1),
-    swing: SWINGS.has(s),
+    swing: SWINGS.has(s) || s === "bifold",
     // a barn door hangs on one face of the wall, which `swing` picks: "in" is its own room's
     side: s === "barn",
     slide: SLIDES.has(s),
+    folds: s === "bifold",
     bars: o.kind === "window" || GLAZED_DOORS.has(s),
   };
 }
@@ -70,6 +71,29 @@ export function windowFollowsSensor(o: Opening): boolean {
 /** Casement-like windows are split into panes: one up to 1 m wide, two up to 2 m, else three. */
 export function paneCount(width: number): number {
   return width <= 1.0 ? 1 : width <= 2.0 ? 2 : 3;
+}
+
+/** The leaves bifold doors can have. */
+export const FOLD_LEAVES: [number, number] = [2, 7];
+
+/** How many leaves bifold doors have: the number picked, else leaves of about 85 cm. */
+export function foldLeaves(o: Opening): number {
+  const usual = Math.min(6, Math.round(o.width / 0.85));
+  return Math.max(FOLD_LEAVES[0], Math.min(FOLD_LEAVES[1], Math.round(Number(o.leaves)) || usual));
+}
+
+/** How far each leaf of bifold doors turns when they are folded away. */
+const FOLDED = (81 * Math.PI) / 180;
+
+/**
+ * Where the leaves of bifold doors stand, seen from above: each from `p` (along the opening from the
+ * jamb they fold to, and out of its middle) at an angle, zigzagging along the track. `leaf` is one's width.
+ */
+export function foldLine(leaf: number, n: number, open: number): { p: Vec2; angle: number }[] {
+  const a = Math.max(0, Math.min(1, open)) * FOLDED;
+  return Array.from({ length: n }, (_, i) => ({
+    p: [i * leaf * Math.cos(a), i % 2 ? leaf * Math.sin(a) : 0] as Vec2, angle: i % 2 ? -a : a,
+  }));
 }
 
 /** Where an opening is, as the builder found it on its wall. */
@@ -357,13 +381,13 @@ const DFW = 0.06; // frame of a sliding glass door
 
 function doorFixed(c: JoineryCtx, F: Frame, info: OpeningInfo, style: string): void {
   const W = info.width, H = info.top;
-  if (style === "sliding") {
+  if (style === "sliding" || style === "bifold") {
     const d = 0.04;
     box(c, F, -W / 2, -W / 2 + DFW, 0, H, -d, d, c.look, ALL & ~NU);
     box(c, F, W / 2 - DFW, W / 2, 0, H, -d, d, c.look, ALL & ~PU);
     box(c, F, -W / 2 + DFW, W / 2 - DFW, H - DFW, H, -d, d, c.look, NV | PW | NW);
     box(c, F, -W / 2 + DFW, W / 2 - DFW, 0, 0.02, -d, d, c.look, PV | PW | NW);
-    slider(c, F, slidingCell(W, H), (info.opening.hinge ?? "left") === "left", 0, false, !!info.opening.bars, DFW);
+    if (style === "sliding") slider(c, F, slidingCell(W, H), (info.opening.hinge ?? "left") === "left", 0, false, !!info.opening.bars, DFW);
     return;
   }
   // architraves on the faces that are indoors
@@ -400,6 +424,8 @@ function doorMoving(c: JoineryCtx, F: Frame, info: OpeningInfo, style: string, o
   const angle = open * DOOR_ANGLE;
   if (style === "sliding") {
     slider(c, F, slidingCell(W, H), (o.hinge ?? "left") === "left", open, true, bars, DFW);
+  } else if (style === "bifold") {
+    bifold(c, F, info, open, toward);
   } else if (style === "barn") {
     barn(c, F, info, open);
   } else if (style === "french") {
@@ -411,6 +437,25 @@ function doorMoving(c: JoineryCtx, F: Frame, info: OpeningInfo, style: string, o
     const S = hinged(at(F, atStart ? -W / 2 : W / 2, 0, face), atStart ? F.u : neg(F.u), toward, angle);
     leaf(c, S, W - GAP, H - GAP, style, bars);
   }
+}
+
+/** Glazed leaves hinged to each other, folding against one jamb. */
+function bifold(c: JoineryCtx, F: Frame, info: OpeningInfo, open: number, toward: V3): void {
+  const o = info.opening;
+  const cell = slidingCell(info.width, info.top);
+  const fromStart = (o.hinge ?? "left") === "left";
+  const n = foldLeaves(o);
+  const L = (cell.u1 - cell.u0) / n;
+  const along = fromStart ? F.u : neg(F.u);
+  const jamb = at(F, fromStart ? cell.u0 : cell.u1, cell.v0 + 0.004, 0);
+  foldLine(L, n, open).forEach(({ p, angle }, i) => {
+    const hinge = comb(jamb, 1, comb(along, p[0], toward, p[1]), 1);
+    // a hair between the leaves, so two never share a face
+    const S = moved(hinged(hinge, along, toward, angle), 0.003, 0, 0);
+    sash(c, S, L - 0.006, cell.v1 - cell.v0 - 0.008, -0.024, 0.048, 0.055, !!o.bars);
+    // the leaf that opens first has the handle, on its free edge
+    if (i === n - 1 && !c.low) handles(c, S, L - 0.006, 0.024, Math.min(1.0, info.top * 0.48), 0.055);
+  });
 }
 
 /** A hinged leaf over u 0..L (from the hinge), v 0..H, centred on w = 0. */
