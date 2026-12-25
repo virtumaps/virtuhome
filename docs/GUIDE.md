@@ -211,6 +211,7 @@ whole-house view. Tap one for its dialog.
 **Gestures**
 - **Tap a lamp or a device** to switch it. Things that can't be switched open their dialog instead. A
   switch with several gangs shows a small menu of them.
+- **Tap a camera** to look through it (see [Look through a camera](#look-through-a-camera)).
 - **Long-press** a lamp or a device for its Home Assistant dialog.
 - **Tap a lock's badge** on its door to lock or unlock it: it asks first (see
   [By hand](#by-hand)). Tap what a TV or speaker plays to play or pause it.
@@ -246,6 +247,23 @@ whole-house view. Tap one for its dialog.
 A level picked here is for this device only, and wins over the card's `quality`.
 
 ![Realistic look by day](screenshots/day.jpg)
+
+### Look through a camera
+
+Tap a camera in the 3D view and the view flies to its lens, looks the way it looks and shows its live
+picture there, with the house around it, so it is clear where in the home the picture is.
+
+- **Back**, or **Escape** on a keyboard, returns to the view you came from, and the live picture stops.
+- **Show or hide the picture** takes the picture away to see the house as the camera sees it. If the
+  two don't line up, set the camera's **Turn** and **View °** in the editor (see
+  [By hand](#by-hand)). VirtuHome can't know how far a camera is tilted, so up and down may differ a
+  little.
+- **Details**, or a tap on the picture, opens the camera's dialog. So does a long press on the camera
+  in the 3D view, and a tap on it on a [one-room card](#one-room-on-a-card).
+
+The picture is Home Assistant's own, as on a dashboard's camera card: VirtuHome neither keeps nor
+sends it anywhere. With **Tablet** graphics its edges are straight; with the others they fade into the
+house. In the demo home there is no picture, only the house from where the camera hangs.
 
 ### On a phone
 
@@ -285,6 +303,7 @@ VirtuHome (`/virtuhome`) or of a dashboard with a VirtuHome card (such as `/love
 |---|---|
 | `?room=kitchen` | A room, by its area's id or name or the room's name, in any case (`?room=living room` works too). A floor's name opens the floor |
 | `?device=binary_sensor.back_door` | The device's room, and its dialog |
+| `?camera=camera.front_door` | [Looks through the camera](#look-through-a-camera), live. A doorbell's notification can open straight on it |
 | `?show=now` | **Now**. Also `?show=leaving` (**Leaving?**), `?show=rooms`, `?show=alarm` and `?show=energy` |
 
 A link only shows something: it never switches anything. A room or device that isn't in your home
@@ -697,7 +716,8 @@ did, and how many devices are in areas without a room in the plan.
   (ceiling, wall, floor or table), **Height** and **Turn**, and **Remove from plan**.
 - **Cameras** show where they hang (a bullet on a bracket, a ceiling dome, a doorbell, or a camera
   on a stand) with what they see lit up to the first walls: red on motion, grey while offline. Set
-  **View °** and **Reach m** if the usual view is wrong.
+  **View °** and **Reach m** if the usual view is wrong, and **Turn** so that it looks where the
+  camera looks: [looking through it](#look-through-a-camera) then puts its picture in the right place.
 - **Doors and windows:** tap one, then pick its **Sensor** (it opens in 3D when the sensor does) and,
   for a window, its **Blind**, for a door, its **Lock**. The blind goes up and down with its
   position; one that reports a tilt (`current_tilt_position`) is drawn as a venetian blind, its

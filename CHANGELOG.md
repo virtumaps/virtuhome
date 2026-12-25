@@ -28,6 +28,9 @@
 - **Stairs that turn**: under a staircase's **Style** there are now **L-shaped stairs** (a quarter landing),
   **U-shaped stairs** (a half landing), **Winder stairs** and **Spiral stairs**. Each turns left or right, with
   the turn after as many steps as you like and any balustrade, and the floor above opens in their shape.
+- **Look through a camera**: tap a camera and the view flies to its lens and shows its live picture in
+  place, fading into the house around it. **Back** returns. A long press still opens its dialog, and a
+  link (`?camera=camera.front_door`) lets a doorbell's notification open straight on it.
 
 ### Changed
 - **Opens faster**: what a tablet downloads to show the house is a seventh smaller.

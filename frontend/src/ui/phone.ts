@@ -274,6 +274,8 @@ export interface PhoneHost {
   dialog(entity: string): void;
   openAlarm(): void;
   openEnergy(): void;
+  /** Looks through a camera in the plan (its dialog when it isn't in it). */
+  openCamera(entity: string): void;
   search(): void;
   /** What a room's label says now. */
   roomLine(floor: number, room: number): string;
@@ -628,7 +630,7 @@ export class PhoneView {
     // taken out of the address, so the same link followed again (another notification) is a change again
     try {
       const u = new URL(location.href);
-      for (const k of ["room", "show", "device"]) u.searchParams.delete(k);
+      for (const k of ["room", "show", "device", "camera"]) u.searchParams.delete(k);
       history.replaceState(history.state, "", u.href);
     } catch {
       // an address that can't be changed: the link stays in it
@@ -643,6 +645,11 @@ export class PhoneView {
       }
       this.host.dialog(device);
       done = true;
+    }
+    const camera = q.get("camera")?.trim();
+    if (!done && camera && n.hass.states[camera]) {
+      this.host.openCamera(camera);
+      return;
     }
     const room = q.get("room");
     const at = !done && room ? fn.findRoom(n.plan, n.hass, room) : null;

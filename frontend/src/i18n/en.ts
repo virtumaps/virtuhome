@@ -578,6 +578,12 @@ export const EN = {
   "furniture.stairs_spiral": "Spiral stairs",
   "furniture.column": "Column",
 
+  // ---------------------------------------------------------------- looking through a camera
+  "look.back": "Back",
+  "look.picture": "Show or hide the picture",
+  "look.offline": "The camera is offline",
+  "look.demo": "In your own home, the live picture is here",
+
   // ---------------------------------------------------------------- smart locks
   "lock.locked": "Locked",
   "lock.unlocked": "Unlocked",
