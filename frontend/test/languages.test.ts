@@ -5,13 +5,19 @@ import { DE } from "../src/i18n/de";
 import { DE_EDITOR } from "../src/i18n/de-editor";
 import { NL } from "../src/i18n/nl";
 import { NL_EDITOR } from "../src/i18n/nl-editor";
+import { FR } from "../src/i18n/fr";
+import { FR_EDITOR } from "../src/i18n/fr-editor";
 import { EDITOR_LANGUAGES, LANGUAGES, pickLanguage, type Table, type Text } from "../src/i18n";
 
 const names = (t: Text) => [...new Set((typeof t === "string" ? [t] : Object.values(t)).flatMap((s) => [...s!.matchAll(/\{(\w+)\}/g)].map((m) => m[1])))].sort();
 
 const TABLES: [string, Table, Table][] = [
-  ["de", DE as Table, EN as Table], ["de-editor", DE_EDITOR as Table, EN_EDITOR as Table],
-  ["nl", NL as Table, EN as Table], ["nl-editor", NL_EDITOR as Table, EN_EDITOR as Table],
+  ["de", DE as Table, EN as Table],
+  ["de-editor", DE_EDITOR as Table, EN_EDITOR as Table],
+  ["nl", NL as Table, EN as Table],
+  ["nl-editor", NL_EDITOR as Table, EN_EDITOR as Table],
+  ["fr", FR as Table, EN as Table],
+  ["fr-editor", FR_EDITOR as Table, EN_EDITOR as Table],
 ];
 
 describe("languages", () => {
@@ -29,12 +35,12 @@ describe("languages", () => {
   });
 
   it("follows Home Assistant's language, its main language, else English", () => {
-    expect(Object.keys(LANGUAGES).sort()).toEqual(["de", "nl"]);
-    expect(Object.keys(EDITOR_LANGUAGES).sort()).toEqual(["de", "nl"]);
+    expect(Object.keys(LANGUAGES).sort()).toEqual(["de", "fr", "nl"]);
+    expect(Object.keys(EDITOR_LANGUAGES).sort()).toEqual(["de", "fr", "nl"]);
     expect(pickLanguage("de")).toBe("de");
     expect(pickLanguage("de-CH")).toBe("de");
     expect(pickLanguage("nl-BE")).toBe("nl");
-    expect(pickLanguage("fr")).toBe("en");
+    expect(pickLanguage("fr")).toBe("fr");
     expect(pickLanguage(undefined)).toBe("en");
   });
 

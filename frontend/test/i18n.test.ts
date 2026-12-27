@@ -77,7 +77,7 @@ describe("languages", () => {
     LANGUAGES.de = async () => ({});
     expect(pickLanguage("de")).toBe("de");
     expect(pickLanguage("de-CH")).toBe("de");
-    expect(pickLanguage("fr")).toBe("en");
+    expect(pickLanguage("fr")).toBe("fr");
     expect(pickLanguage("constructor")).toBe("en");
     expect(pickLanguage(undefined)).toBe("en");
   });

@@ -43,12 +43,14 @@ export type PlainKey = { [K in Key]: Args<(typeof EN)[K]> extends [] ? K : never
 export const LANGUAGES: Record<string, () => Promise<Translation>> = {
   de: () => import("./de").then((m) => m.DE),
   nl: () => import("./nl").then((m) => m.NL),
+  fr: () => import("./fr").then((m) => m.FR),// French translation support
 };
 
 /** The editor's texts in each language, loaded when the editor opens (a wall tablet never needs them). */
 export const EDITOR_LANGUAGES: Record<string, () => Promise<Translation>> = {
   de: () => import("./de-editor").then((m) => m.DE_EDITOR),
   nl: () => import("./nl-editor").then((m) => m.NL_EDITOR),
+ fr: () => import("./fr-editor").then((m) => m.FR_EDITOR), 
 };
 /** The language whose editor texts are in the table now. */
 let editorLang = "en";
