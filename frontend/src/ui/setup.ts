@@ -2,6 +2,7 @@
 import type { Hass } from "../live/hass";
 import type { Plan } from "../model/plan";
 import { t } from "../i18n";
+import { FEEDBACK_URL } from "./guide";
 
 /** How a new home is got in (the first-run choices). */
 export type StartKind = "scan" | "trace" | "starter" | "draw" | "file";
@@ -58,6 +59,44 @@ export const setupComplete = (items: SetupItem[]): boolean => items.every((it) =
 
 /** The checklist shows in the editor until it is complete or dismissed. */
 export const showChecklist = (plan: Plan, items: SetupItem[]): boolean => !plan.settings.setup?.dismissed && !setupComplete(items);
+
+/** What to ask about setting up: how it went once it is done, or what is in the way when it takes days. */
+export type SetupAsk = "done" | "stuck";
+
+/** Kept in the browser: when the steps were first seen here, and whether the question was answered or waved away. */
+const ASK_KEY = "virtuhome.setup";
+const STUCK_AFTER = 3 * 24 * 3600 * 1000;
+
+/** The question to show now, if any: it is asked once. With no storage it couldn't be put away, so it never shows. */
+export function setupAsk(items: SetupItem[], now = Date.now()): SetupAsk | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(ASK_KEY) ?? "{}") as { since?: number; asked?: boolean };
+    if (kept.asked) return null;
+    if (typeof kept.since !== "number") localStorage.setItem(ASK_KEY, JSON.stringify({ since: now }));
+    if (setupComplete(items)) return "done";
+    return typeof kept.since === "number" && now - kept.since >= STUCK_AFTER ? "stuck" : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Answered or waved away: it isn't asked again in this browser. */
+export function setupAsked(): void {
+  try {
+    localStorage.setItem(ASK_KEY, JSON.stringify({ asked: true }));
+  } catch {
+    // no storage: it never showed
+  }
+}
+
+/**
+ * The form that asks how setting up went. The version and the first step left go after the #, which
+ * browsers keep to themselves: the form shows them, and they are sent only with the answers.
+ */
+export function feedbackLink(ask: SetupAsk, items: SetupItem[], version: string): string {
+  const at = ask === "stuck" ? items.find((it) => !it.done && !it.optional)?.id : undefined;
+  return `${FEEDBACK_URL}#${new URLSearchParams({ v: version, ...(at ? { at } : {}) })}`;
+}
 
 /** Whether one of the dashboards shows a VirtuHome card (null when it can't be told: no rights, or an error). */
 export async function cardOnDashboard(hass: Hass): Promise<boolean | null> {

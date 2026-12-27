@@ -139,6 +139,9 @@ the guide of the previous minor release in `/<minor>/`, read from its tag. Pictu
 line of its own as a link, `[What it shows](clips/name.mp4)`; a picture with the same name
 (`clips/name.jpg`) shows until it plays. Comments aside, the site shows HTML in the guide as text,
 so the guide is Markdown only. `npm run site -- --serve` shows it on http://127.0.0.1:5180/virtuhome/.
+The published site counts visits with Cloudflare Web Analytics (no cookies) when the repository has a
+`WEB_ANALYTICS_TOKEN` variable (Settings → Secrets and variables → Actions → Variables); local builds
+and forks have no counter.
 
 ## Screenshots
 

@@ -38,6 +38,9 @@ jobs:
       # or if a link in the guide leads nowhere
       - name: Build the site
         run: npm run site
+        env:
+          # counts visits without cookies (dev/guide-site.mjs, counter); not set: no counter
+          WEB_ANALYTICS_TOKEN: ${{ vars.WEB_ANALYTICS_TOKEN }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

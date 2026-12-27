@@ -15,6 +15,16 @@ export const SITE = "https://virtumaps.github.io/virtuhome/";
 export const REPO = "https://github.com/virtumaps/virtuhome";
 /** The pages for buying extensions, beside the guide, and the footer's names for them. */
 export const LEGAL = { terms: "Terms", refunds: "Refunds", privacy: "Privacy", support: "Support" };
+/**
+ * Cloudflare Web Analytics, for the published site only: which pages are read and where readers come
+ * from, with no cookies and nothing kept in the browser. The Pages workflow gives the token (the
+ * repository's WEB_ANALYTICS_TOKEN variable); without one, as on any other computer, there is no counter.
+ */
+export function counter(token) {
+  if (!token) return "";
+  if (!/^[a-f0-9]{32}$/.test(token)) throw new Error("WEB_ANALYTICS_TOKEN isn't a Cloudflare Web Analytics token");
+  return `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${token}", "spa": false}'></script>\n`;
+}
 /** Names the site already uses, which no part may take. */
 const TAKEN = new Set(["index", "demo", "guide", "search", "anchors", ...Object.keys(LEGAL)]);
 
@@ -144,14 +154,14 @@ function sections(list) {
  * older guides to link to, and `newest` is the newest guide, when this one is older. `legal` is the
  * pages for buying extensions, by name (an older guide has none: the newest one's serve it).
  */
-export function guideSite({ md = readGuide(), version = currentVersion(), read = readRepo, root = "", older = [], newest = null, legal = newest ? {} : readLegal() } = {}) {
+export function guideSite({ md = readGuide(), version = currentVersion(), read = readRepo, root = "", older = [], newest = null, legal = newest ? {} : readLegal(), count = "" } = {}) {
   const problems = [];
   const list = parts(md);
   const map = anchors(list);
   const pictures = new Map();
   const versions = newest ? `newest: <a href="${newest.href}">${escapeHtml(newest.version)}</a>` : older.map((o) => `older: <a href="${o.href}">${escapeHtml(o.version.replace(/\.\d+$/, ""))}</a>`).join(" ");
   const footer = Object.keys(LEGAL).filter((name) => legal[name]).map((name) => `<a href="${name}.html">${LEGAL[name]}</a>`).join(" · ");
-  const shared = { version, versions, root, search: true, footer };
+  const shared = { version, versions, root, search: true, footer, count };
   for (const p of list) if (TAKEN.has(p.id)) problems.push(`A part can't be called "${p.title}": ${p.file} is taken`);
 
   const options = (here) => ({
@@ -310,7 +320,7 @@ function redirects(map) {
   return `<script>(function(){var m=${json},h=location.hash.slice(1);try{h=decodeURIComponent(h)}catch(e){}if(m[h])location.replace(m[h])})()</script>\n`;
 }
 
-function page({ title, description, main, nav, version, versions, root, search, head, footer }) {
+function page({ title, description, main, nav, version, versions, root, search, head, footer, count = "" }) {
   return `<!doctype html>
 <html lang="en-GB">
 <head>
@@ -347,7 +357,7 @@ ${main}
 <p>This guide is for VirtuHome ${escapeHtml(version)}, and on <a href="${REPO}/blob/v${escapeHtml(version)}/docs/GUIDE.md">GitHub</a> · <a href="${REPO}/releases">All releases</a> · <a href="${REPO}/issues">Report a problem</a></p>
 ${footer ? `<p class="legal">Extensions: ${footer}</p>\n` : ""}
 </footer>
-</body>
+${count}</body>
 </html>
 `;
 }

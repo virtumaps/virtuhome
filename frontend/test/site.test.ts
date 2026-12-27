@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { counter } from "../dev/guide-site.mjs";
 import { bundle, demoPage, liveCode } from "../dev/site.mjs";
 
 describe("the online demo site", () => {
@@ -28,7 +29,18 @@ describe("the online demo site", () => {
     expect(page).toContain("https://github.com/virtumaps/virtuhome#install");
     expect(page).toContain('<link rel="modulepreload" href="chunk-A.js" />');
     expect(page).toContain('src="demo.js"');
-    // no trackers or analytics: every script and stylesheet is the site's own
+    // no counter unless the published site is given one: every script and stylesheet is the site's own
     expect(page).not.toMatch(/<(script|link)[^>]+(src|href)="(https?:)?\/\//);
+  });
+
+  it("counts visits only when it is given a token, and loads nothing else from elsewhere", () => {
+    expect(counter()).toBe("");
+    expect(counter("")).toBe("");
+    const token = "0123456789abcdef0123456789abcdef";
+    const page = demoPage([], counter(token));
+    const from = [...page.matchAll(/<(?:script|link)[^>]+(?:src|href)="((?:https?:)?\/\/[^"]+)"/g)].map((m) => m[1]);
+    expect(from).toEqual(["https://static.cloudflareinsights.com/beacon.min.js"]);
+    expect(JSON.parse(/data-cf-beacon='([^']+)'/.exec(page)![1])).toEqual({ token, spa: false });
+    expect(() => counter("\"><script>")).toThrow();
   });
 });

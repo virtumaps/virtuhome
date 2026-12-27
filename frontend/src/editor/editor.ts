@@ -56,7 +56,7 @@ import { helpLink, resetHints, showHint } from "../ui/help";
 import { CHANGELOG_URL } from "../ui/news";
 import { extensionSources, onSources } from "../ext/api";
 import { logError } from "../ui/errors";
-import { cardOnDashboard, setupComplete, setupItems, showChecklist, type SetupId, type SetupItem, type StartKind } from "../ui/setup";
+import { cardOnDashboard, feedbackLink, setupAsk, setupAsked, setupComplete, setupItems, showChecklist, type SetupId, type SetupItem, type StartKind } from "../ui/setup";
 import { guideAt, guideLink } from "../ui/guide";
 import { focused, focusOn, keepFocus } from "../ui/a11y";
 import type { PlainKey } from "../i18n";
@@ -987,6 +987,7 @@ export class Editor {
       this.houseTypes?.el,
       // what the last step did (a house type, an import, Smart Setup), where it is seen at once
       h("div", { class: "ed-report" }),
+      this.askCard(),
       ...this.section(this.setupSection(() => fileIn.click()), true),
       ...this.section(checks, checks.some((n) => n.classList.contains("ed-result") && !n.classList.contains("ok"))),
       ...this.section([
@@ -1266,6 +1267,28 @@ export class Editor {
       h("div", { class: "ed-setup" }, ...items.map((it) => this.setupRow(it, importScan))),
       h("div", { class: "ed-row" }, h("button", { class: "ed-btn ghost small", onclick: () => this.setSetup((s) => (s.dismissed = true), t("editor.setup.hideGettingStarted")) }, t("editor.setup.hideThisList"))),
     ];
+  }
+
+  /** How setting up went, asked once. Nothing is sent from here: Tell us opens a form on virtumaps.com. */
+  private askCard(): HTMLElement | null {
+    if (this.host.demo) return null;
+    const items = setupItems(this.plan, this.hass, { cardOnDashboard: this.cardSeen });
+    const ask = setupAsk(items);
+    if (!ask) return null;
+    const close = () => {
+      setupAsked();
+      card.remove();
+    };
+    const card = h("div", { class: "ed-card ed-ask" },
+      h("b", {}, t(ask === "done" ? "editor.ask.done" : "editor.ask.stuck")),
+      h("p", { class: "ed-hint" }, t("editor.ask.text")),
+      h("div", { class: "ed-row" },
+        // put away once the browser has followed the link
+        h("a", { class: "ed-btn small", href: feedbackLink(ask, items, __VERSION__), target: "_blank", rel: "noopener", onclick: () => setTimeout(close) }, t("editor.ask.tellUs")),
+        h("button", { class: "ed-btn ghost small", onclick: close }, t("editor.ask.noThanks")),
+      ),
+    );
+    return card;
   }
 
   private setupRow(it: SetupItem, importScan: () => void): HTMLElement {
