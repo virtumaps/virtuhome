@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { anchors, guideSite, imageSize, LEGAL, parts, previousMinor, readGuide, readLegal, SITE } from "../dev/guide-site.mjs";
+import { anchors, counter, guideSite, imageSize, LEGAL, parts, previousMinor, readGuide, readLegal, SITE } from "../dev/guide-site.mjs";
 import { parse, type Block } from "../dev/markdown.mjs";
 import { GUIDE_URL, guideLink } from "../src/ui/guide";
 
@@ -35,6 +35,13 @@ describe("the guide's website", () => {
     expect(pages.map((p) => p.name)).toEqual(expect.arrayContaining(["index.html", "install.html", "get-your-home-in.html", "faq.html", "troubleshooting.html"]));
     expect(pages.length).toBe(count + 2 + Object.keys(LEGAL).length); // the search page, and the pages for buying extensions
     expect(site.problems).toEqual([]);
+  });
+
+  it("has the visitor counter on every page when it is given one, and on none otherwise", () => {
+    expect(pages.filter((p) => p.text!.includes("cloudflareinsights"))).toEqual([]);
+    const counted = guideSite({ md, version: "1.2.3", count: counter("0123456789abcdef0123456789abcdef") }).files.filter((f) => f.name.endsWith(".html"));
+    expect(counted.length).toBe(pages.length);
+    for (const p of counted) expect(p.text!.split("static.cloudflareinsights.com").length, p.name).toBe(2);
   });
 
   it("puts every heading's GitHub anchor on a page", () => {

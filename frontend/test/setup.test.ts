@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { cardOnDashboard, isNewHome, setupComplete, setupItems, showChecklist } from "../src/ui/setup";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cardOnDashboard, feedbackLink, isNewHome, setupAsk, setupAsked, setupComplete, setupItems, showChecklist } from "../src/ui/setup";
 import { emptyPlan, normalizePlan, type Plan } from "../src/model/plan";
 import type { Hass } from "../src/live/hass";
 
@@ -109,5 +109,52 @@ describe("card on a dashboard", () => {
 
   it("doesn't know when it may not ask", async () => {
     expect(await cardOnDashboard(hass())).toBe(null);
+  });
+});
+
+describe("how did setting up go", () => {
+  const DAY = 24 * 3600 * 1000;
+  const start = 1_800_000_000_000;
+  const some = plan({ rooms: [{ id: "hallway", area_id: "hallway" }, { id: "kitchen", area_id: "kitchen" }] });
+  const items = (p: Plan, card: boolean | null = null) => setupItems(p, hass(), { cardOnDashboard: card });
+  const all = plan({ rooms: [{ id: "hallway", area_id: "hallway" }, { id: "kitchen", area_id: "kitchen" }], devices: 1, north: 90 });
+
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks as soon as everything is done", () => {
+    expect(setupAsk(items(all), start)).toBeNull();
+    expect(setupAsk(items(all, true), start)).toBe("done");
+  });
+
+  it("asks what is in the way once steps have waited three days", () => {
+    expect(setupAsk(items(some), start)).toBeNull();
+    expect(setupAsk(items(some), start + 3 * DAY - 1)).toBeNull();
+    expect(setupAsk(items(some), start + 3 * DAY)).toBe("stuck");
+  });
+
+  it("asks once", () => {
+    setupAsk(items(some), start);
+    expect(setupAsk(items(some), start + 4 * DAY)).toBe("stuck");
+    setupAsked();
+    expect(setupAsk(items(some), start + 40 * DAY)).toBeNull();
+    expect(setupAsk(items(all, true), start + 40 * DAY)).toBeNull();
+  });
+
+  it("never asks where the answer can't be kept", () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("full"); } });
+    expect(setupAsk(items(all, true), start)).toBeNull();
+    vi.stubGlobal("localStorage", undefined);
+    expect(setupAsk(items(all, true), start)).toBeNull();
+  });
+
+  it("hands the form the version and the step, after the # where no server sees them", () => {
+    const link = new URL(feedbackLink("stuck", items(some), "1.2.3"));
+    expect(link.origin + link.pathname + link.search).toBe("https://virtumaps.com/virtuhome/feedback/");
+    expect(Object.fromEntries(new URLSearchParams(link.hash.slice(1)))).toEqual({ v: "1.2.3", at: "devices" });
+    expect(new URL(feedbackLink("done", items(all, true), "1.2.3")).hash).toBe("#v=1.2.3");
   });
 });

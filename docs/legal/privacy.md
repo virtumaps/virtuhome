@@ -35,6 +35,13 @@ Like any website, the server also sees the **IP address** a request comes from.
 
 We don't keep request logs of our own, and the server sets no cookies and uses no analytics.
 
+## The user guide's website and the online demo
+
+[The guide](https://virtumaps.github.io/virtuhome/) and the demo beside it may count visits with
+Cloudflare Web Analytics, to show us which pages help and where readers come from. It sets no cookies,
+keeps nothing in your browser and doesn't record what you search for. VirtuHome in your own Home
+Assistant has no counter of any kind.
+
 ## Who else handles it
 
 - **Cloudflare** runs the server (Workers and Workers KV) for us, as our processor. It sees the IP

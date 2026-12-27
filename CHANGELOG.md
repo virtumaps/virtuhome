@@ -36,6 +36,9 @@
 - **Bay windows**: a tool in the 2D plan builds an angled, square or curved bay on an outside wall, with a
   window on each side and a roof of its own. A window that was there becomes its front, and one button
   puts the same bay on the floor above or below.
+- **How did setting up go?** Edit → **Home** asks once, when a new home is set up or its steps have waited
+  three days. **Tell us** opens a short form on virtumaps.com. VirtuHome sends nothing itself, and
+  **No thanks** puts the question away.
 
 ### Changed
 - **Opens faster**: what a tablet downloads to show the house is a seventh smaller.

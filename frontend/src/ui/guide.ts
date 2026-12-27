@@ -4,6 +4,9 @@
 // test/guide-site.test.ts checks that every anchor used with it is a heading in the guide.
 export const GUIDE_URL = "https://virtumaps.github.io/virtuhome/";
 
+/** The short form that asks how setting up went (feedbackLink in setup.ts). */
+export const FEEDBACK_URL = "https://virtumaps.com/virtuhome/feedback/";
+
 export const guideLink = (anchor: string): string => `${GUIDE_URL}#${anchor}`;
 
 /**

@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, dirname, extname, join, normalize, resolve } from "node:path";
-import { currentVersion, guideSite, previousMinor, readRelease } from "./guide-site.mjs";
+import { counter, currentVersion, guideSite, previousMinor, readRelease } from "./guide-site.mjs";
 
 const dev = new URL(".", import.meta.url).pathname;
 const frontend = join(dev, "..");
@@ -64,26 +64,27 @@ export async function bundle(entry = "dev/demo.ts") {
 }
 
 /** The demo's page: the chunks it starts with load alongside its script, not one round trip after it. */
-export function demoPage(preload) {
+export function demoPage(preload, count = "") {
   const links = preload.map((f) => `  <link rel="modulepreload" href="${f}" />\n`).join("");
-  return readFileSync(join(dev, "demo.html"), "utf8").replace("</head>", `${links}</head>`);
+  return readFileSync(join(dev, "demo.html"), "utf8").replace("</head>", `${links}</head>`).replace("</body>", `${count}</body>`);
 }
 
-export async function buildSite(out) {
+export async function buildSite(out, token = process.env.WEB_ANALYTICS_TOKEN) {
+  const count = counter(token);
   const { files, preload, problems } = await bundle();
-  const pages = [{ name: "demo/index.html", text: demoPage(preload) }];
+  const pages = [{ name: "demo/index.html", text: demoPage(preload, count) }];
   problems.push(...liveCode(pages, []));
   if (problems.length) throw new Error(`The site must not reach a Home Assistant:\n  ${problems.join("\n  ")}`);
   const version = currentVersion();
   const before = previousMinor(version);
   const md = before && readRelease(before)("docs/GUIDE.md");
   const minor = before?.replace(/\.\d+$/, "");
-  const guide = guideSite({ version, older: md ? [{ version: before, href: `${minor}/` }] : [] });
+  const guide = guideSite({ version, older: md ? [{ version: before, href: `${minor}/` }] : [], count });
   if (guide.problems.length) throw new Error(`Links in docs/GUIDE.md lead nowhere:\n  ${guide.problems.join("\n  ")}`);
   let older = [];
   if (md) {
     const newest = { version, href: "../", anchors: guide.anchors };
-    const old = guideSite({ md: md.toString("utf8"), version: before, read: readRelease(before), root: "../", newest });
+    const old = guideSite({ md: md.toString("utf8"), version: before, read: readRelease(before), root: "../", newest, count });
     // a released guide can't be changed any more: what it gets wrong is only reported
     for (const p of old.problems) console.warn(`The ${before} guide: ${p}`);
     older = old.files.map((f) => ({ ...f, name: `${minor}/${f.name}` }));

@@ -218,6 +218,11 @@ export const EN_EDITOR = {
   "editor.setup.how": "How",
   "editor.setup.notDoneAfterAll": "Not done after all",
   "editor.setup.hintSmartSetupLinks": "{hint} Smart Setup links rooms named like an area; pick the rest in Rooms → Area.",
+  "editor.ask.done": "How did setting up go?",
+  "editor.ask.stuck": "Stuck on something?",
+  "editor.ask.text": "A few short questions, about a minute. They open on virtumaps.com, and nothing is sent until you press Send there.",
+  "editor.ask.tellUs": "Tell us",
+  "editor.ask.noThanks": "No thanks",
 
   // ---------------------------------------------------------------- the editor: energy
   "editor.energy.energyName": "Energy: {name}",

@@ -418,6 +418,11 @@ Tap a ticked step's tick to untick it. **Hide this list** puts it away, and **Sh
 started** brings it back until everything is done. Like any change, ticks are kept when you
 **Save**.
 
+Once everything is done, or when steps are still left after three days, the tab asks once how it
+went. **Tell us** opens a short form on virtumaps.com, with your VirtuHome version and the step you
+are on filled in; **No thanks** puts the question away. VirtuHome sends nothing itself: what you
+write goes to us only when you press **Send** on the form.
+
 ![Getting started](screenshots/getting-started.jpg)
 
 ### Start from a house type
